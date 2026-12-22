@@ -1,4 +1,5 @@
 import 'package:agent_surface/headless.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Stress test for granular rebuild counts, 8 parallel tools, cancel and
