@@ -1,3 +1,7 @@
+## 0.1.4
+
+- Removed the `pubspec.yaml` `screenshots:` sidebar gallery box so visuals render only inline in `README.md`.
+
 ## 0.1.3
 
 - Added optional step windowing (`maxVisibleSteps`, `visibleStepIncrement`) and a localizable `"Show earlier steps"` control (`AgentSurfaceStrings.showEarlierStepsLabel`) to `AgentStepTimeline`, defaulting to 20 visible steps on `AssistantPill` and `AssistantHost` for large runs.

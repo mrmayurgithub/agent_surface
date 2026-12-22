@@ -36,4 +36,6 @@ jobs:
           flutter test
 
       - name: Verify pub.dev dry-run
-        run: flutter pub publish --dry-run
+        run: |
+          git checkout -- analysis_options.yaml example/analysis_options.yaml
+          flutter pub publish --dry-run
