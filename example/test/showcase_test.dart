@@ -60,14 +60,20 @@ void main() {
       expect(cart.quantityOf(BasketCatalog.kasuriMethi.id), 1);
       expect(cart.quantityOf(BasketCatalog.freshCream200.id), 0);
 
-      // Open the completed pill -> tap "View cart · ₹586" -> Cart screen opens.
+      // Open the completed pill -> substitution reason is expanded by default ->
+      // tap "View cart · ₹586" -> pill dismisses and Cart screen opens.
       await tester.tap(find.textContaining('Cart ready: 9 items · ₹586'));
       await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Fresh cream 200 ml is out of stock.'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Replaced Fresh cream 200 ml'), findsOneWidget);
       expect(find.text('View cart · ₹586'), findsOneWidget);
 
       await tester.tap(find.text('View cart · ₹586'));
       await tester.pumpAndSettle();
+      expect(controller.state.isIdle, isTrue);
       expect(find.widgetWithText(AppBar, 'Cart'), findsOneWidget);
       expect(find.text('Total · ₹586'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -254,7 +260,7 @@ void main() {
 
     await tester.tap(find.text('Presets'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Presets'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Basket'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Custom steps'));

@@ -27,7 +27,7 @@ final class CreativeHeadlessView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 160),
       children: <Widget>[
         _RunBar(
           controller: controller,

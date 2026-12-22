@@ -231,7 +231,17 @@ final class _AgentSurfaceShowcaseAppState
                 onRetry: _simulator.retryGroceryBuild,
                 stepBuilder: _tab == _ShowcaseTab.customSteps
                     ? buildCustomStepCard
-                    : null,
+                    : (context, step, index) {
+                        if (step is ReasoningStep &&
+                            step.summary == 'Substituting fresh cream') {
+                          return ReasoningAccordion(
+                            step: step,
+                            initiallyExpanded: true,
+                            autoCollapseOnDone: false,
+                          );
+                        }
+                        return null;
+                      },
                 sheetFooterBuilder: (context, state, collapse) {
                   if (state.status != AgentRunStatus.completed) return null;
                   return ListenableBuilder(
@@ -241,6 +251,7 @@ final class _AgentSurfaceShowcaseAppState
                       child: FilledButton.icon(
                         onPressed: () {
                           collapse();
+                          _controller.reset();
                           _openCart();
                         },
                         icon: const Icon(
@@ -494,7 +505,7 @@ final class _ShowcaseShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = switch (tab) {
-      _ShowcaseTab.presets => 'Presets',
+      _ShowcaseTab.presets => 'Basket',
       _ShowcaseTab.customSteps => 'Custom steps',
       _ShowcaseTab.headless => 'Headless',
       _ShowcaseTab.stressTest => 'Stress test',
@@ -663,7 +674,7 @@ final class _BasketShopTabState extends State<_BasketShopTab> {
     final products = _visibleProducts;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 140),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 160),
       children: <Widget>[
         // Request card for "Paneer butter masala for 4".
         Container(
@@ -1096,7 +1107,7 @@ final class _ProductDetailScreen extends StatelessWidget {
         builder: (context, _) {
           final qty = cart.quantityOf(product.id);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 160),
             children: <Widget>[
               Container(
                 padding: const EdgeInsets.all(16),
@@ -1232,7 +1243,7 @@ final class _CartScreen extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
                   itemCount: lines.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {

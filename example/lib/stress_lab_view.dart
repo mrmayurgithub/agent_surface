@@ -69,7 +69,7 @@ final class _StressTestViewState extends State<StressTestView> {
     final cs = Theme.of(context).colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 150),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 160),
       children: <Widget>[
         // Rebuild counts update through ValueNotifiers so measuring never
         // causes an extra rebuild of the counters.

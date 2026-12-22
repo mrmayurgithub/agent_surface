@@ -13,6 +13,13 @@ Widget? buildCustomStepCard(
   AgentStep step,
   int index,
 ) {
+  if (step is ReasoningStep && step.summary == 'Substituting fresh cream') {
+    return ReasoningAccordion(
+      step: step,
+      initiallyExpanded: true,
+      autoCollapseOnDone: false,
+    );
+  }
   if (step is SubstitutionStep) {
     return _CustomSubstitutionCard(step: step);
   }
