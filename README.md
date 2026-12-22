@@ -1,6 +1,27 @@
 # agent_surface
 
-Flutter widgets and a pure-Dart controller for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery. Works with any model, SDK, or backend.
+Flutter widgets and a Dart controller for showing streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and errors.
+
+<p align="center">
+  <a href="https://pub.dev/packages/agent_surface"><img src="https://img.shields.io/pub/v/agent_surface.svg" alt="pub package" /></a>
+  <a href="https://github.com/mrmayurgithub/agent_surface/actions/workflows/ci.yml"><img src="https://github.com/mrmayurgithub/agent_surface/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/platform-flutter-blue.svg" alt="Platform Flutter" />
+  <a href="https://github.com/mrmayurgithub/agent_surface/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
+</p>
+
+## Table of contents
+
+- [About](#about)
+- [Getting started](#getting-started)
+- [Usage](#usage)
+- [Ejecting preset source](#ejecting-preset-source)
+- [Scope and docs](#scope-and-docs)
+- [Bugs or requests](#bugs-or-requests)
+- [License](#license)
+
+## About
+
+`agent_surface` renders active agent runs from events you push from any model, SDK, or backend. It is split into three libraries: a Dart-only controller (`core.dart`), unstyled builders (`headless.dart`), and ready-to-use widgets (`presets.dart`) built on `package:flutter/widgets.dart` with no Material or Cupertino imports.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/agent_surface_showcase.gif" alt="agent_surface Basket grocery demo" width="280" />
@@ -10,13 +31,15 @@ Flutter widgets and a pure-Dart controller for streaming AI agent runs: reasonin
 | :---: | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/assistant_pill.png" alt="AssistantPill over Basket shop" width="190" /> | <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/custom_steps.png" alt="Custom aisle tool cards and substitution step" width="190" /> | <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/headless_studio.png" alt="Headless grocery workspace" width="190" /> |
 
-## Install
+## Getting started
+
+Add the package:
 
 ```sh
 flutter pub add agent_surface
 ```
 
-## Quick start
+Wrap a screen or app shell in `AssistantHost` and drive `AgentRunController`:
 
 ```dart
 import 'dart:async';
@@ -76,27 +99,29 @@ class _DemoState extends State<Demo> {
 }
 ```
 
-## 3 layers
+## Usage
 
-| Import | Dependencies | Use for |
+### Libraries
+
+| Import | Dependencies | Exports |
 | :--- | :--- | :--- |
-| `package:agent_surface/core.dart` | Pure Dart (zero `flutter/` imports) | `AgentRunController`, `AgentStep`, sealed `AgentEvent`, `AgentClock` |
-| `package:agent_surface/headless.dart` | `flutter/widgets.dart` only | `AgentRunScope`, `AgentTimeline`, `AgentStatus`, `ReasoningStream`, `ToolCall`, `AgentStepView` |
-| `package:agent_surface/presets.dart` | `flutter/widgets.dart` only | `AssistantHost`, `AssistantPill`, `AgentStepTimeline`, `ReasoningAccordion`, `AgentSurfaceTheme`, custom-painted glyphs |
+| `package:agent_surface/core.dart` | Dart-only (no `flutter/` imports; package requires Flutter) | `AgentRunController`, `AgentStep`, sealed `AgentEvent`, `AgentClock` |
+| `package:agent_surface/headless.dart` | `flutter/widgets.dart` (re-exports `core.dart`) | `AgentRunScope`, `AgentTimeline`, `AgentStatus`, `ReasoningStream`, `ToolCall`, `AgentStepView` |
+| `package:agent_surface/presets.dart` | `flutter/widgets.dart` (re-exports `headless.dart`) | `AssistantHost`, `AssistantPill`, `AgentStepTimeline`, `ReasoningAccordion`, `AgentSurfaceTheme`, custom-painted glyphs |
 
-`package:agent_surface/agent_surface.dart` re-exports all three.
+`package:agent_surface/agent_surface.dart` exports all three.
 
-## Key capabilities
+### Key patterns
 
-- **Granular rebuilds:** Separate listeners for structure, status, and individual steps (`addStepListener`), plus optional `reasoningCoalesceInterval` batching and `flushReasoning()`.
-- **Event streams:** `controller.bindEvents(stream, failOnUnexpectedClose: true)` consumes a 14-variant sealed `AgentEvent` protocol with generation isolation and automatic EOF finalization.
-- **Cancellation & recovery:** `runId` guards drop stale updates, `trackTool` validates active runs before running `action`, `onCancel` hooks into external abort tokens, and `resumeRun()` retries failed runs in place.
-- **Customization:** Theme tokens and strings (`AgentSurfaceThemeData`, `AgentSurfaceStrings`), slot overrides (`stepBuilder`, `toolSubtitleBuilder`, `pillBuilder`, `sheetBuilder`, `sheetFooterBuilder`), custom `AgentStep` subclasses, or full headless composition.
-- **Platform details:** Reduce Motion (`MediaQuery.maybeDisableAnimationsOf`), `TickerMode` timer pausing, modal `FocusScope`/`BlockSemantics`, RTL padding, keyboard clearance, and `PopScope`/`BackButtonListener` on `AssistantPill`.
+- **Granular rebuilds:** Subscribe separately to structure, status, or a single step (`addStepListener`). Set `reasoningCoalesceInterval` to batch fast token streams and call `flushReasoning()` to publish immediately.
+- **Event streams:** Use `controller.bindEvents(stream, failOnUnexpectedClose: true)` with the 14-variant sealed `AgentEvent` protocol for generation-isolated streaming and automatic EOF finalization.
+- **Cancellation and retry:** Pass `runId` to ignore stale async updates, use `onCancel` to abort external requests, and call `resumeRun()` to retry failed or cancelled runs in place.
+- **Customization:** Configure `AgentSurfaceThemeData` and `AgentSurfaceStrings`, override individual preset slots (`stepBuilder`, `toolSubtitleBuilder`, `pillBuilder`, `sheetBuilder`, `sheetFooterBuilder`), subclass `AgentStep`, or compose directly with `headless.dart`.
+- **Platform behavior:** Handles Reduce Motion, pauses elapsed timers under `TickerMode`, sets modal `FocusScope` and `BlockSemantics`, supports RTL and keyboard insets, and wraps `AssistantPill` in `PopScope` and `BackButtonListener`.
 
-## Eject preset source
+## Ejecting preset source
 
-Copy any preset (and its transitive files) or `SKILL.md` directly into your app:
+Copy any preset (and its transitive files) or `SKILL.md` into your repo to edit directly:
 
 ```sh
 dart run agent_surface:eject list
@@ -107,11 +132,19 @@ dart run agent_surface:eject skill       # default: .agents/skills/agent_surface
 
 Supports `--out <dir>`, `--force`, and `--dry-run`.
 
-## Scope & docs
+## Scope and docs
 
-`agent_surface` v0.1.0 renders active runs from events you push; it does not call LLMs directly and does not yet include provider adapters, approval prompts, or chat history.
+`agent_surface` does not call LLMs directly and does not yet include provider adapters, approval prompts, or chat history.
 
 - [API documentation](https://pub.dev/documentation/agent_surface/latest/)
-- [SKILL.md](https://github.com/mrmayurgithub/agent_surface/blob/main/SKILL.md) — coding-agent guide
-- [llms.txt](https://github.com/mrmayurgithub/agent_surface/blob/main/llms.txt) — full v0.1.0 API reference
+- [SKILL.md](https://github.com/mrmayurgithub/agent_surface/blob/main/SKILL.md) — guide for coding agents
+- [llms.txt](https://github.com/mrmayurgithub/agent_surface/blob/main/llms.txt) — full public API reference
 - [Example app](https://github.com/mrmayurgithub/agent_surface/tree/main/example) — Basket grocery demo (`Presets`, `Custom steps`, `Headless`, `Stress test`)
+
+## Bugs or requests
+
+If you hit a bug or want to request a feature, open an issue on [GitHub Issues](https://github.com/mrmayurgithub/agent_surface/issues).
+
+## License
+
+MIT License — see [LICENSE](https://github.com/mrmayurgithub/agent_surface/blob/main/LICENSE).
