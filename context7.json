@@ -1,0 +1,16 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "agent_surface",
+  "description": "Flutter widgets and a Dart controller for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and errors.",
+  "excludeFolders": [
+    "tool",
+    "example/android",
+    "example/ios"
+  ],
+  "rules": [
+    "Do not import package:flutter/material.dart or package:flutter/cupertino.dart in core or headless usage.",
+    "Always pass runId to AgentRunController mutations and check progress.isCancelled inside trackTool.",
+    "Use AgentRunController.resumeRun() for in-place retry after a failure instead of startRun().",
+    "Always include key: ValueKey(step.id) when rendering steps in AgentTimeline.builder."
+  ]
+}

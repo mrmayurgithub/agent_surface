@@ -2,6 +2,7 @@
 build/
 pubspec.lock
 tool/
+context7.json
 example/.dart_tool/
 example/build/
 example/pubspec.lock
