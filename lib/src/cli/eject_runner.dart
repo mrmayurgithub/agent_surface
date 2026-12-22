@@ -7,12 +7,12 @@ const List<_Preset> _presets = <_Preset>[
   _Preset(
     name: 'theme',
     description: 'Theme tokens and localized UI strings.',
-    files: <String>['agent_ui_theme.dart'],
+    files: <String>['agent_surface_theme.dart'],
   ),
   _Preset(
     name: 'glyphs',
     description: 'Animated status glyphs and theme tokens.',
-    files: <String>['agent_glyphs.dart', 'agent_ui_theme.dart'],
+    files: <String>['agent_glyphs.dart', 'agent_surface_theme.dart'],
   ),
   _Preset(
     name: 'reasoning',
@@ -20,7 +20,7 @@ const List<_Preset> _presets = <_Preset>[
     files: <String>[
       'reasoning_accordion.dart',
       'agent_glyphs.dart',
-      'agent_ui_theme.dart',
+      'agent_surface_theme.dart',
     ],
   ),
   _Preset(
@@ -30,7 +30,7 @@ const List<_Preset> _presets = <_Preset>[
       'agent_step_timeline.dart',
       'reasoning_accordion.dart',
       'agent_glyphs.dart',
-      'agent_ui_theme.dart',
+      'agent_surface_theme.dart',
     ],
   ),
   _Preset(
@@ -41,20 +41,20 @@ const List<_Preset> _presets = <_Preset>[
       'agent_step_timeline.dart',
       'reasoning_accordion.dart',
       'agent_glyphs.dart',
-      'agent_ui_theme.dart',
+      'agent_surface_theme.dart',
     ],
   ),
 ];
 
 const List<String> _allPresetFiles = <String>[
-  'agent_ui_theme.dart',
+  'agent_surface_theme.dart',
   'agent_glyphs.dart',
   'reasoning_accordion.dart',
   'agent_step_timeline.dart',
   'assistant_pill.dart',
 ];
 
-/// Runs the `agent_ui:eject` command and returns its process exit code.
+/// Runs the `agent_surface:eject` command and returns its process exit code.
 ///
 /// [currentDirectory], [out], and [err] make the command testable while the
 /// executable uses the process defaults.
@@ -105,7 +105,7 @@ Future<int> runEject(
         options.targets.length == 1 && options.targets.first == 'skill';
     final outputDirectory = _resolveOutputDirectory(
       options.outputDirectory ??
-          (isSkillOnly ? '.agents/skills/agent_ui' : 'lib/agent_ui'),
+          (isSkillOnly ? '.agents/skills/agent_surface' : 'lib/agent_surface'),
       workingDirectory,
     );
     if (files.isNotEmpty) {
@@ -139,7 +139,7 @@ Future<int> runEject(
       );
     }
   } on Object catch (error) {
-    errors.writeln('agent_ui eject failed: $error');
+    errors.writeln('agent_surface eject failed: $error');
     return 1;
   }
 
@@ -157,7 +157,7 @@ List<String>? _filesForTarget(String target) {
 Future<Directory> _resolvePresetsDirectory(Directory workingDirectory) async {
   try {
     final packageUri = await Isolate.resolvePackageUri(
-      Uri.parse('package:agent_ui/src/presets/'),
+      Uri.parse('package:agent_surface/src/presets/'),
     );
     if (packageUri != null) {
       final packageDirectory = Directory.fromUri(packageUri);
@@ -175,8 +175,8 @@ Future<Directory> _resolvePresetsDirectory(Directory workingDirectory) async {
   if (fallback.existsSync()) return fallback;
 
   throw StateError(
-    'Could not find agent_ui preset sources. Run from the package repository '
-    'or use the published agent_ui package.',
+    'Could not find agent_surface preset sources. Run from the package repository '
+    'or use the published agent_surface package.',
   );
 }
 
@@ -200,7 +200,7 @@ bool _isAbsolutePath(String path) {
 Future<File> _resolveSkillSource(Directory workingDirectory) async {
   try {
     final packageUri = await Isolate.resolvePackageUri(
-      Uri.parse('package:agent_ui/'),
+      Uri.parse('package:agent_surface/'),
     );
     if (packageUri != null) {
       final source = File(
@@ -217,7 +217,7 @@ Future<File> _resolveSkillSource(Directory workingDirectory) async {
       File('${workingDirectory.path}${Platform.pathSeparator}SKILL.md');
   if (fallback.existsSync()) return fallback;
   throw StateError(
-    'Could not find agent_ui SKILL.md. Run from the package repository or use '
+    'Could not find agent_surface SKILL.md. Run from the package repository or use '
     'a package distribution that includes it.',
   );
 }
@@ -271,13 +271,13 @@ Future<void> _writeBarrel({
   final separator = Platform.pathSeparator;
   return _writeFile(
     destination:
-        File('${outputDirectory.path}${separator}agent_ui_presets.dart'),
-    contents: '''// Ejected from package:agent_ui.
+        File('${outputDirectory.path}${separator}agent_surface_presets.dart'),
+    contents: '''// Ejected from package:agent_surface.
 // You own this file; adapt it to your app.
 
 export 'agent_glyphs.dart';
 export 'agent_step_timeline.dart';
-export 'agent_ui_theme.dart';
+export 'agent_surface_theme.dart';
 export 'assistant_pill.dart';
 export 'reasoning_accordion.dart';
 ''',
@@ -315,14 +315,14 @@ String _ejectedSource(String source) {
   final rewritten = source
       .replaceAll(
         "import '../../headless.dart';",
-        "import 'package:agent_ui/headless.dart';",
+        "import 'package:agent_surface/headless.dart';",
       )
       .replaceAll(
         "import '../../core.dart';",
-        "import 'package:agent_ui/core.dart';",
+        "import 'package:agent_surface/core.dart';",
       );
   const headerLines = <String>[
-    '// Ejected from package:agent_ui.',
+    '// Ejected from package:agent_surface.',
     '// You own this file; adapt it to your app.',
     '',
   ];
@@ -410,20 +410,20 @@ void _writePresetList(StringSink out) {
     out.writeln('  ${preset.name.padRight(9)} ${preset.description}');
     out.writeln('            ${preset.files.join(', ')}');
   }
-  out.writeln('  all       Every preset plus agent_ui_presets.dart');
+  out.writeln('  all       Every preset plus agent_surface_presets.dart');
   out.writeln('            ${_allPresetFiles.join(', ')}');
   out.writeln('  skill     AI coding-agent adoption guidance.');
   out.writeln('            SKILL.md');
 }
 
 void _writeUsage(StringSink out) {
-  out.writeln('Usage: dart run agent_ui:eject <preset> [preset ...] [options]');
-  out.writeln('       dart run agent_ui:eject list');
+  out.writeln('Usage: dart run agent_surface:eject <preset> [preset ...] [options]');
+  out.writeln('       dart run agent_surface:eject list');
   out.writeln();
   out.writeln('Presets: theme, glyphs, reasoning, timeline, pill, all, skill');
   out.writeln('Options:');
   out.writeln(
-      '  -o, --out <dir>  Output directory (default: lib/agent_ui; skill: .agents/skills/agent_ui)');
+      '  -o, --out <dir>  Output directory (default: lib/agent_surface; skill: .agents/skills/agent_surface)');
   out.writeln('  -f, --force      Overwrite existing files');
   out.writeln('      --dry-run     Print planned actions without writing');
   out.writeln('      --list        List presets and copied files');

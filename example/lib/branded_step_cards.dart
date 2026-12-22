@@ -1,4 +1,4 @@
-import 'package:agent_ui/presets.dart';
+import 'package:agent_surface/presets.dart';
 import 'package:flutter/widgets.dart';
 
 import 'demo_steps.dart';
@@ -30,7 +30,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
       final isDark = theme.brightness == Brightness.dark;
     final brand = _brandFor(step.name, theme.accentColor, isDark: isDark);
 
@@ -150,7 +150,7 @@ final class _BrandedFlightMatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(

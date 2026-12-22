@@ -1,9 +1,9 @@
-# `agent_ui`
+# `agent_surface`
 
 Layered Flutter agent activity & AI assistant UI kit — designed for **both** creative startups demanding 100% UI control and consumer apps wanting polished drop-in presets in minutes.
 
 <p align="center">
-  <img src="doc/assets/agent_ui_showcase.gif" alt="agent_ui live showcase on Android" width="300" />
+  <img src="doc/assets/agent_surface_showcase.gif" alt="agent_surface live showcase on Android" width="300" />
 </p>
 
 | Drop-In `AssistantPill` | Partial Ejection (`stepBuilder`) | Layer 1 Headless Studio | 600-Token Rebuild Proof |
@@ -14,9 +14,9 @@ Layered Flutter agent activity & AI assistant UI kit — designed for **both** c
 
 | Layer | Import | Dependencies | Best For |
 | :--- | :--- | :--- | :--- |
-| **Layer 0 — Core** | `package:agent_ui/core.dart` | Zero `flutter` imports (pure-Dart library inside the Flutter package) | `AgentRunController`, immutable steps, streaming deltas + optional coalescing, parallel tools, run-ID guards, cooperative cancellation |
-| **Layer 1 — Headless** | `package:agent_ui/headless.dart` | `flutter/widgets.dart` only | Unstyled builders (`AgentTimeline`, `ReasoningStream`, `ToolCall`, `AgentStatus`, `AgentStepView`) with granular rebuilds |
-| **Layer 2 — Presets** | `package:agent_ui/presets.dart` | Layer 1 + `flutter/widgets.dart` | Drop-in `AssistantPill` / `AssistantHost`, `ReasoningAccordion`, `AgentStepTimeline`, `AgentUiTheme` + `AgentUiStrings` — ejectable per slot |
+| **Layer 0 — Core** | `package:agent_surface/core.dart` | Zero `flutter` imports (pure-Dart library inside the Flutter package) | `AgentRunController`, immutable steps, streaming deltas + optional coalescing, parallel tools, run-ID guards, cooperative cancellation |
+| **Layer 1 — Headless** | `package:agent_surface/headless.dart` | `flutter/widgets.dart` only | Unstyled builders (`AgentTimeline`, `ReasoningStream`, `ToolCall`, `AgentStatus`, `AgentStepView`) with granular rebuilds |
+| **Layer 2 — Presets** | `package:agent_surface/presets.dart` | Layer 1 + `flutter/widgets.dart` | Drop-in `AssistantPill` / `AssistantHost`, `ReasoningAccordion`, `AgentStepTimeline`, `AgentSurfaceTheme` + `AgentSurfaceStrings` — ejectable per slot |
 
 ## Quick Start (Layer 2 — Drop-In `AssistantHost`)
 
@@ -24,7 +24,7 @@ Own `AgentRunController` in a `StatefulWidget`, Riverpod `Notifier`, or `Bloc`, 
 
 ```dart
 import 'dart:async';
-import 'package:agent_ui/presets.dart';
+import 'package:agent_surface/presets.dart';
 import 'package:flutter/widgets.dart';
 
 class FlightAssistantHost extends StatefulWidget {
@@ -81,17 +81,17 @@ class _FlightAssistantHostState extends State<FlightAssistantHost> {
 - **App-wide (`MaterialApp.builder` with Navigator 1.0):** `AssistantHost` keeps the pill alive across pushed routes; users can collapse the sheet via scrim tap, drag-down, or the collapse chevron (note: `PopScope` requires an enclosing `ModalRoute`, so use `MaterialApp.router` or a route shell if you want system Back to close the sheet before popping routes).
 
 ### External Animations, Icons & Deep Customization
-`agent_ui` is built to play cleanly with **Rive, Lottie, `flutter_animate`, shaders, and custom icon packs** without forcing you to rewrite the presets:
+`agent_surface` is built to play cleanly with **Rive, Lottie, `flutter_animate`, shaders, and custom icon packs** without forcing you to rewrite the presets:
 
 ```dart
-AgentUiThemeData.dark(
+AgentSurfaceThemeData.dark(
   // Swap the pulsing dot for your brand's Rive/Lottie orb across pill & sheet:
   runIndicatorBuilder: (context, status, size) =>
       status == AgentRunStatus.running ? MyRiveOrb(size: size) : null,
   // Swap just the running step spinner while keeping built-in checkmarks:
   stepStatusIconBuilder: (context, status, size) =>
       status == StepStatus.running ? MyLottieSpinner(size: size) : null,
-  strings: AgentUiStrings(
+  strings: AgentSurfaceStrings(
     durationFormatter: (d, {precise = false}) => '${d.inSeconds}s',
   ),
 );
@@ -101,14 +101,14 @@ AgentUiThemeData.dark(
 - **Bring your own step transitions:** Pass `animateEntries: false` on `AssistantHost` / `AgentStepTimeline` when using `flutter_animate` or custom entrance motion inside `stepBuilder` so transitions never double-animate.
 - **1-line tool summaries without ejecting:** Pass `toolSubtitleBuilder` to render `step.result` right under default tool labels, or pass `stepBuilder` to eject any single step type completely.
 
-### Localization (`AgentUiStrings`) & Stream Coalescing
-- Pass `AgentUiThemeData.light(strings: AgentUiStrings(...))` + `AgentRunController(headlineFormatter: ...)` to localize all Layer 2 labels, plurals, and semantics without ejecting presets.
+### Localization (`AgentSurfaceStrings`) & Stream Coalescing
+- Pass `AgentSurfaceThemeData.light(strings: AgentSurfaceStrings(...))` + `AgentRunController(headlineFormatter: ...)` to localize all Layer 2 labels, plurals, and semantics without ejecting presets.
 - Pass `reasoningCoalesceInterval: const Duration(milliseconds: 16)` to batch high-frequency token streams into bounded immutable snapshots.
 
 ## Full Control (Layer 1 — Headless Builders)
 
 ```dart
-import 'package:agent_ui/headless.dart';
+import 'package:agent_surface/headless.dart';
 
 AgentTimeline.builder(
   controller: controller,
@@ -129,21 +129,21 @@ AgentTimeline.builder(
 );
 ```
 
-## Eject Full Source (`dart run agent_ui:eject`)
+## Eject Full Source (`dart run agent_surface:eject`)
 
 Copy a preset's live source into your app when you need complete ownership:
 
 ```sh
-dart run agent_ui:eject pill --out lib/agent_ui
+dart run agent_surface:eject pill --out lib/agent_surface
 ```
 
-Use `dart run agent_ui:eject list` to see targets and their transitive files.
+Use `dart run agent_surface:eject list` to see targets and their transitive files.
 Existing files are skipped by default; use `--force` to overwrite them or
 `--dry-run` to preview the copy operation. The ejected source continues to
 import the package's Layer 0/1 APIs while keeping sibling preset imports local.
 
 - [SKILL.md](SKILL.md) is high-signal adoption guidance for AI coding agents;
-  run `dart run agent_ui:eject skill` to copy it into `.agents/skills/agent_ui`.
+  run `dart run agent_surface:eject skill` to copy it into `.agents/skills/agent_surface`.
 
 ## Example App
 

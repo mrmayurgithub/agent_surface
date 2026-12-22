@@ -1,5 +1,5 @@
-name: agent_ui_example
-description: Interactive showcase for agent_ui (Layer 2 Presets vs Layer 1 Headless UI).
+name: agent_surface_example
+description: Interactive showcase for agent_surface (Layer 2 Presets vs Layer 1 Headless UI).
 publish_to: none
 
 environment:
@@ -7,7 +7,7 @@ environment:
   flutter: '>=3.27.0'
 
 dependencies:
-  agent_ui:
+  agent_surface:
     path: ../
   flutter:
     sdk: flutter

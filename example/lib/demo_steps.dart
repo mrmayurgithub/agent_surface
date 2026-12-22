@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:agent_ui/core.dart';
+import 'package:agent_surface/core.dart';
 
 /// Custom domain [AgentStep] subclass demonstrating Layer 0 extensibility.
 ///

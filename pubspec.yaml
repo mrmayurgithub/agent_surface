@@ -1,12 +1,12 @@
-name: agent_ui
+name: agent_surface
 description: >-
   Layered Flutter agent activity and AI assistant UI kit. Pure-Dart
   AgentRunController, unstyled headless builders, and ejectable drop-in presets
   including AssistantPill and ReasoningAccordion.
 version: 0.1.0
-homepage: https://github.com/mrmayurgithub/agent_ui
-repository: https://github.com/mrmayurgithub/agent_ui
-issue_tracker: https://github.com/mrmayurgithub/agent_ui/issues
+homepage: https://github.com/mrmayurgithub/agent_surface
+repository: https://github.com/mrmayurgithub/agent_surface
+issue_tracker: https://github.com/mrmayurgithub/agent_surface/issues
 topics:
   - ai
   - agent

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core.dart';
-import 'agent_ui_theme.dart';
+import 'agent_surface_theme.dart';
 
 /// Animated pulsing dot rendered with zero Material/Cupertino dependency.
 final class AgentPulseDot extends StatefulWidget {
@@ -136,7 +136,7 @@ final class AgentStepStatusIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     final customIcon = theme.stepStatusIconBuilder?.call(context, status, size);
     if (customIcon != null) {
       return SizedBox(width: size, height: size, child: Center(child: customIcon));

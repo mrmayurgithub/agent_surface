@@ -1,6 +1,6 @@
-# `agent_ui_example`
+# `agent_surface_example`
 
-Interactive 4-experience showcase for [`agent_ui`](../README.md):
+Interactive 4-experience showcase for [`agent_surface`](../README.md):
 
 1. **Drop-In** — `AssistantHost` + `AssistantPill` hovering over a flight-browse screen and persisting across a pushed Flight Details route with soft keyboard clearance.
 2. **Ejected** — Partial ejection via `AssistantHost(stepBuilder: ...)` replacing only tool cards and a custom `FlightMatchStep` while keeping the default pill and `ReasoningAccordion`.

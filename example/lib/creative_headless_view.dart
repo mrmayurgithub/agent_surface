@@ -1,4 +1,4 @@
-import 'package:agent_ui/headless.dart';
+import 'package:agent_surface/headless.dart';
 import 'package:flutter/material.dart';
 
 import 'demo_steps.dart';

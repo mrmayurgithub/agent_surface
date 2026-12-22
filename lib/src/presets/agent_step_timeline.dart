@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../headless.dart';
 import 'agent_glyphs.dart';
-import 'agent_ui_theme.dart';
+import 'agent_surface_theme.dart';
 import 'reasoning_accordion.dart';
 
 /// Optional per-step override callback for [AgentStepTimeline].
@@ -68,7 +68,7 @@ final class AgentStepTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
 
     return AgentTimeline.builder(
       controller: controller,
@@ -117,7 +117,7 @@ final class AgentStepTimeline extends StatelessWidget {
 
   Widget _buildRowWithOptionalEntrance(
     BuildContext context,
-    AgentUiThemeData theme,
+    AgentSurfaceThemeData theme,
     AgentStep step,
     int index,
   ) {
@@ -206,7 +206,7 @@ final class AgentStepTimeline extends StatelessWidget {
       initialStep: step,
       controller: controller,
       builder: (context, liveStep) {
-        final theme = AgentUiTheme.of(context);
+        final theme = AgentSurfaceTheme.of(context);
         return DecoratedBox(
           decoration: BoxDecoration(
             color: theme.elevatedSurfaceColor,
@@ -252,7 +252,7 @@ final class _ToolCallPresetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
 
     return ToolCall.builder(
       step: step,
@@ -451,7 +451,7 @@ final class _ErrorPresetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.errorColor.withValues(alpha: 0.08),

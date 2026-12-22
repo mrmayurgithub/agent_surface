@@ -1,27 +1,27 @@
 ---
-name: agent_ui
-description: Build Flutter agent activity experiences with agent_ui v0.1.0. Use when adding streaming reasoning, tool progress, or an assistant activity surface; choose the least-custom layer that meets the product need.
+name: agent_surface
+description: Build Flutter agent activity experiences with agent_surface v0.1.0. Use when adding streaming reasoning, tool progress, or an assistant activity surface; choose the least-custom layer that meets the product need.
 ---
 
-# agent_ui
+# agent_surface
 
-`agent_ui` is a three-layer Flutter UI kit. Keep the `AgentRunController` as
+`agent_surface` is a three-layer Flutter UI kit. Keep the `AgentRunController` as
 the source of truth; views observe it rather than duplicating run state.
 
 ## Choose a layer
 
-- **Layer 2 drop-in:** import `package:agent_ui/presets.dart` and use
+- **Layer 2 drop-in:** import `package:agent_surface/presets.dart` and use
   `AssistantHost` for the complete floating activity UI.
 - **Partial ejection:** keep `AssistantHost`, then customize individual slots
   with `stepBuilder`, `pillBuilder`, `sheetBuilder`, or `sheetFooterBuilder`.
-- **Full source ownership:** run `dart run agent_ui:eject pill --out lib/agent_ui`
+- **Full source ownership:** run `dart run agent_surface:eject pill --out lib/agent_surface`
   (or `all`) to copy live preset source. Existing files are not overwritten
   unless `--force` is supplied.
-- **Layer 1 headless:** import `package:agent_ui/headless.dart` when the whole
+- **Layer 1 headless:** import `package:agent_surface/headless.dart` when the whole
   rendering experience is custom; compose the granular builders below.
 
 Do not use full ejection merely to change colors, labels, a footer, or one
-step type; use `AgentUiThemeData`, `AgentUiStrings`, and slot builders first.
+step type; use `AgentSurfaceThemeData`, `AgentSurfaceStrings`, and slot builders first.
 
 ## Controller lifecycle
 
@@ -84,8 +84,8 @@ final pill = AssistantPillController();
 AssistantHost(
   controller: controller,
   pillController: pill,
-  theme: AgentUiThemeData.light(
-    strings: const AgentUiStrings.english(),
+  theme: AgentSurfaceThemeData.light(
+    strings: const AgentSurfaceStrings.english(),
   ),
   sheetFooterBuilder: (context, state, collapse) => TextButton(
     onPressed: () { collapse(); startAgain(); },
@@ -96,8 +96,8 @@ AssistantHost(
 )
 ```
 
-Use `AgentUiStrings(...)` (including `durationFormatter`) to localize labels,
-duration units, and semantic strings; use `AgentUiThemeData.light` / `.dark` for
+Use `AgentSurfaceStrings(...)` (including `durationFormatter`) to localize labels,
+duration units, and semantic strings; use `AgentSurfaceThemeData.light` / `.dark` for
 tokens, `pillDecoration` / `sheetDecoration` for custom surfaces, and
 `runIndicatorBuilder` / `stepStatusIconBuilder` to drop in external animations
 (Rive, Lottie, custom spinners) across presets without ejecting whole widgets.
@@ -178,6 +178,6 @@ AgentTimeline.builder(
   `progress.isCancelled` after awaited tool work before applying side effects.
 - Never mutate `AgentStep` instances in place or create a controller in
   `build`; start, cancel, complete, fail, or reset through the controller.
-- Ejected files are yours to edit, but retain their `package:agent_ui/core.dart`
-  and `package:agent_ui/headless.dart` imports unless deliberately replacing
+- Ejected files are yours to edit, but retain their `package:agent_surface/core.dart`
+  and `package:agent_surface/headless.dart` imports unless deliberately replacing
   those layers too.

@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../headless.dart';
 import 'agent_glyphs.dart';
 import 'agent_step_timeline.dart';
-import 'agent_ui_theme.dart';
+import 'agent_surface_theme.dart';
 
 /// Programmatic controller for expanding or collapsing an [AssistantPill].
 final class AssistantPillController extends ChangeNotifier {
@@ -484,7 +484,7 @@ final class _AssistantPillState extends State<AssistantPill>
   @override
   Widget build(BuildContext context) {
     final controller = _controller ?? (widget.controller ?? AgentRunScope.of(context));
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     final media = MediaQuery.maybeOf(context);
     final viewInsetsBottom = media?.viewInsets.bottom ?? 0.0;
     final viewPadding = media?.padding ?? EdgeInsets.zero;
@@ -744,7 +744,7 @@ final class AssistantHost extends StatelessWidget {
   final AgentRunController controller;
   final Widget child;
   final AssistantPillController? pillController;
-  final AgentUiThemeData? theme;
+  final AgentSurfaceThemeData? theme;
   final Alignment alignment;
   final EdgeInsets margin;
   final double bottomOffset;
@@ -802,7 +802,7 @@ final class AssistantHost extends StatelessWidget {
     );
 
     if (theme != null) {
-      content = AgentUiTheme(data: theme!, child: content);
+      content = AgentSurfaceTheme(data: theme!, child: content);
     }
     return content;
   }
@@ -825,7 +825,7 @@ final class _DefaultPillChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     final isRunning = state.isRunning;
     final indicatorColor = switch (state.status) {
       AgentRunStatus.running => theme.accentColor,
@@ -1071,7 +1071,7 @@ final class _DefaultExpandedSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     final isRunning = state.isRunning;
     final statusColor = switch (state.status) {
       AgentRunStatus.running => theme.accentColor,

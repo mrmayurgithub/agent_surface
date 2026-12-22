@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:agent_ui/core.dart';
+import 'package:agent_surface/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _CustomOfferStep extends AgentStep {

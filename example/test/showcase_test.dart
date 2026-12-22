@@ -1,11 +1,11 @@
-import 'package:agent_ui_example/main.dart';
+import 'package:agent_surface_example/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
     'Showcase app supports Drop-In, Multi-Route, Partial Ejection, Headless L1, and Stress Lab',
     (tester) async {
-      await tester.pumpWidget(const AgentUiShowcaseApp());
+      await tester.pumpWidget(const AgentSurfaceShowcaseApp());
       expect(find.text('BLR → DEL Flights'), findsOneWidget);
 
       // 1. Start flight search on Drop-In tab.

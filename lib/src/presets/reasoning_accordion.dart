@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../headless.dart';
 import 'agent_glyphs.dart';
-import 'agent_ui_theme.dart';
+import 'agent_surface_theme.dart';
 
 /// Collapsible *"Thinking… 2.4s"* → *"Thought for 4s"* preset built strictly
 /// on Layer 1 [ReasoningStream.builder].
@@ -49,7 +49,7 @@ final class ReasoningAccordion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AgentUiTheme.of(context);
+    final theme = AgentSurfaceTheme.of(context);
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return ReasoningStream.builder(
@@ -165,7 +165,7 @@ final class ReasoningAccordion extends StatelessWidget {
   String _buildHeaderLabel(
     ReasoningStep step,
     ReasoningStreamUiState ui,
-    AgentUiStrings strings,
+    AgentSurfaceStrings strings,
   ) {
     final summary = step.summary?.trim();
     final elapsedText = strings.durationFormatter != null

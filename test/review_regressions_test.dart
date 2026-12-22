@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:agent_ui/presets.dart';
+import 'package:agent_surface/presets.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -496,9 +496,9 @@ void main() {
         controller.completeRun();
         expect(controller.state.activeHeadline, 'Done');
 
-        // 2. AgentUiThemeData.copyWith preserves borderWidth & decorations.
+        // 2. AgentSurfaceThemeData.copyWith preserves borderWidth & decorations.
         const deco = BoxDecoration(color: Color(0xFF111111));
-        final theme = AgentUiThemeData.light().copyWith(
+        final theme = AgentSurfaceThemeData.light().copyWith(
           borderWidth: 2.0,
           pillDecoration: deco,
           sheetDecoration: deco,
@@ -552,8 +552,8 @@ void main() {
         );
         controller.finishToolCall(tId, result: '4 flights from ₹5,420');
 
-        final theme = AgentUiThemeData.dark(
-          strings: AgentUiStrings(
+        final theme = AgentSurfaceThemeData.dark(
+          strings: AgentSurfaceStrings(
             durationFormatter: (d, {precise = false}) => '${d.inSeconds}SEC',
           ),
         ).copyWith(

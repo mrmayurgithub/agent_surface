@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:agent_ui/src/cli/eject_runner.dart';
+import 'package:agent_surface/src/cli/eject_runner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -19,7 +19,7 @@ void main() {
   }
 
   setUp(() {
-    temporaryDirectory = Directory.systemTemp.createTempSync('agent_ui_eject_');
+    temporaryDirectory = Directory.systemTemp.createTempSync('agent_surface_eject_');
     outputDirectory = Directory('${temporaryDirectory.path}/presets');
     output = StringBuffer();
     errors = StringBuffer();
@@ -43,7 +43,7 @@ void main() {
 
     output.clear();
     expect(await run(<String>['--help']), 0);
-    expect(output.toString(), contains('dart run agent_ui:eject'));
+    expect(output.toString(), contains('dart run agent_surface:eject'));
     expect(outputDirectory.existsSync(), isFalse);
   });
 
@@ -55,14 +55,14 @@ void main() {
       reason: errors.toString(),
     );
 
-    final theme = File('${outputDirectory.path}/agent_ui_theme.dart');
+    final theme = File('${outputDirectory.path}/agent_surface_theme.dart');
     expect(theme.existsSync(), isTrue);
     final contents = theme.readAsStringSync();
-    expect(contents, startsWith('// Ejected from package:agent_ui.'));
+    expect(contents, startsWith('// Ejected from package:agent_surface.'));
     expect(
       contents,
       startsWith(
-        '// Ejected from package:agent_ui.\n'
+        '// Ejected from package:agent_surface.\n'
         '// You own this file; adapt it to your app.\n\n'
         "import 'package:flutter/widgets.dart';",
       ),
@@ -81,17 +81,17 @@ void main() {
       unorderedEquals(<String>[
         'reasoning_accordion.dart',
         'agent_glyphs.dart',
-        'agent_ui_theme.dart',
+        'agent_surface_theme.dart',
       ]),
     );
     final contents = File('${outputDirectory.path}/reasoning_accordion.dart')
         .readAsStringSync();
-    expect(contents, contains("import 'package:agent_ui/headless.dart';"));
+    expect(contents, contains("import 'package:agent_surface/headless.dart';"));
     expect(contents, isNot(contains("import '../../headless.dart';")));
     expect(contents, isNot(contains('../../')));
     expect(
       File('${outputDirectory.path}/agent_glyphs.dart').readAsStringSync(),
-      contains("import 'package:agent_ui/core.dart';"),
+      contains("import 'package:agent_surface/core.dart';"),
     );
   });
 
@@ -105,7 +105,7 @@ void main() {
         'agent_step_timeline.dart',
         'reasoning_accordion.dart',
         'agent_glyphs.dart',
-        'agent_ui_theme.dart',
+        'agent_surface_theme.dart',
       ]),
     );
   });
@@ -119,7 +119,7 @@ void main() {
     expect(
       outputDirectory.listSync().map((file) => file.uri.pathSegments.last),
       unorderedEquals(<String>[
-        'agent_ui_theme.dart',
+        'agent_surface_theme.dart',
         'reasoning_accordion.dart',
         'agent_glyphs.dart',
       ]),
@@ -135,24 +135,24 @@ void main() {
     expect(
         files.map((file) => file.uri.pathSegments.last),
         unorderedEquals(<String>[
-          'agent_ui_theme.dart',
+          'agent_surface_theme.dart',
           'agent_glyphs.dart',
           'reasoning_accordion.dart',
           'agent_step_timeline.dart',
           'assistant_pill.dart',
-          'agent_ui_presets.dart',
+          'agent_surface_presets.dart',
         ]));
     for (final file in files) {
       expect(file.readAsStringSync(), isNot(contains('../../')),
           reason: '${file.path} has a broken relative import');
     }
-    final barrel = File('${outputDirectory.path}/agent_ui_presets.dart')
+    final barrel = File('${outputDirectory.path}/agent_surface_presets.dart')
         .readAsStringSync();
     expect(
       barrel,
       contains('''export 'agent_glyphs.dart';
 export 'agent_step_timeline.dart';
-export 'agent_ui_theme.dart';
+export 'agent_surface_theme.dart';
 export 'assistant_pill.dart';
 export 'reasoning_accordion.dart';'''),
     );
@@ -161,7 +161,7 @@ export 'reasoning_accordion.dart';'''),
   test('resolves a relative output directory against currentDirectory',
       () async {
     final relativeName =
-        '.agent_ui_eject_relative_${DateTime.now().microsecondsSinceEpoch}';
+        '.agent_surface_eject_relative_${DateTime.now().microsecondsSinceEpoch}';
     final expectedOutput = Directory('${Directory.current.path}/$relativeName');
     addTearDown(() {
       if (expectedOutput.existsSync()) {
@@ -173,13 +173,13 @@ export 'reasoning_accordion.dart';'''),
       await run(<String>['theme', '--out', relativeName]),
       0,
     );
-    expect(File('${expectedOutput.path}/agent_ui_theme.dart').existsSync(),
+    expect(File('${expectedOutput.path}/agent_surface_theme.dart').existsSync(),
         isTrue);
   });
 
   test('skips existing files unless force is supplied', () async {
     outputDirectory.createSync(recursive: true);
-    final theme = File('${outputDirectory.path}/agent_ui_theme.dart')
+    final theme = File('${outputDirectory.path}/agent_surface_theme.dart')
       ..writeAsStringSync('// customized');
 
     expect(await run(<String>['theme', '--out', outputDirectory.path]), 0);
@@ -203,16 +203,16 @@ export 'reasoning_accordion.dart';'''),
     expect(outputDirectory.existsSync(), isFalse);
     expect(output.toString(), contains('Would write'));
 
-    // Multi-target without explicit --out uses default lib/agent_ui cleanly.
+    // Multi-target without explicit --out uses default lib/agent_surface cleanly.
     output.clear();
     expect(await run(<String>['theme', 'reasoning', '--dry-run']), 0);
-    expect(output.toString(), contains('lib/agent_ui'));
+    expect(output.toString(), contains('lib/agent_surface'));
   });
 
   test('ejects SKILL.md and honors force and dry-run', () async {
     expect(await run(<String>['skill', '--out', outputDirectory.path]), 0);
     final skill = File('${outputDirectory.path}/SKILL.md');
-    expect(skill.readAsStringSync(), contains('name: agent_ui'));
+    expect(skill.readAsStringSync(), contains('name: agent_surface'));
 
     skill.writeAsStringSync('# customized');
     expect(await run(<String>['skill', '--out', outputDirectory.path]), 0);
@@ -222,7 +222,7 @@ export 'reasoning_accordion.dart';'''),
       await run(<String>['skill', '--out', outputDirectory.path, '--force']),
       0,
     );
-    expect(skill.readAsStringSync(), contains('dart run agent_ui:eject'));
+    expect(skill.readAsStringSync(), contains('dart run agent_surface:eject'));
 
     final dryOutput = Directory('${temporaryDirectory.path}/dry-skill');
     expect(

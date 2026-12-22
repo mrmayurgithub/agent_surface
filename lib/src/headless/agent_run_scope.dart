@@ -4,7 +4,7 @@ import '../../core.dart';
 
 /// Provides an [AgentRunController] to descendant headless and preset widgets.
 ///
-/// Widgets in `agent_ui` accept an explicit `controller:` parameter and fall
+/// Widgets in `agent_surface` accept an explicit `controller:` parameter and fall
 /// back to `AgentRunScope.of(context)` when omitted.
 final class AgentRunScope extends InheritedWidget {
   const AgentRunScope({

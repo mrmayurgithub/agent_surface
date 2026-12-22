@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:agent_ui/agent_ui.dart';
+import 'package:agent_surface/agent_surface.dart';
 import 'package:flutter/material.dart';
 
 import 'branded_step_cards.dart';
@@ -9,19 +9,19 @@ import 'demo_steps.dart';
 import 'stress_lab_view.dart';
 
 void main() {
-  runApp(const AgentUiShowcaseApp());
+  runApp(const AgentSurfaceShowcaseApp());
 }
 
 enum _ShowcaseTab { dropIn, partialEject, headless, stressLab }
 
-final class AgentUiShowcaseApp extends StatefulWidget {
-  const AgentUiShowcaseApp({super.key});
+final class AgentSurfaceShowcaseApp extends StatefulWidget {
+  const AgentSurfaceShowcaseApp({super.key});
 
   @override
-  State<AgentUiShowcaseApp> createState() => _AgentUiShowcaseAppState();
+  State<AgentSurfaceShowcaseApp> createState() => _AgentSurfaceShowcaseAppState();
 }
 
-final class _AgentUiShowcaseAppState extends State<AgentUiShowcaseApp> {
+final class _AgentSurfaceShowcaseAppState extends State<AgentSurfaceShowcaseApp> {
   final AgentRunController _controller = AgentRunController();
   late final FlightAgentSimulator _simulator = FlightAgentSimulator(_controller);
 
@@ -38,7 +38,7 @@ final class _AgentUiShowcaseAppState extends State<AgentUiShowcaseApp> {
   @override
   Widget build(BuildContext context) {
     final agentTheme = _darkMode
-        ? AgentUiThemeData.dark(
+        ? AgentSurfaceThemeData.dark(
             accentColor: const Color(0xFF60A5FA),
           ).copyWith(
             surfaceColor: const Color(0xFF111114),
@@ -47,7 +47,7 @@ final class _AgentUiShowcaseAppState extends State<AgentUiShowcaseApp> {
             pillForegroundColor: const Color(0xFFFAFAFA),
             borderColor: const Color(0xFF27272A),
           )
-        : AgentUiThemeData.light(accentColor: const Color(0xFF18181B));
+        : AgentSurfaceThemeData.light(accentColor: const Color(0xFF18181B));
 
     final themeData = _darkMode
         ? ThemeData(
@@ -104,7 +104,7 @@ final class _AgentUiShowcaseAppState extends State<AgentUiShowcaseApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'agent_ui v0.1.0 Showcase',
+      title: 'agent_surface v0.1.0 Showcase',
       theme: themeData,
       // Placing AssistantHost in MaterialApp.builder keeps AssistantPill alive
       // across pushed routes (use GoRouter/ShellRoute for system Back collapse).

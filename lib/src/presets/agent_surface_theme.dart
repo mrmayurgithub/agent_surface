@@ -26,10 +26,10 @@ typedef AgentDurationFormatter = String Function(
   bool precise,
 });
 
-/// Localizable UI & accessibility strings for `agent_ui` Layer 2 presets.
+/// Localizable UI & accessibility strings for `agent_surface` Layer 2 presets.
 @immutable
-final class AgentUiStrings {
-  const AgentUiStrings({
+final class AgentSurfaceStrings {
+  const AgentSurfaceStrings({
     this.stop = 'Stop',
     this.retry = 'Retry',
     this.working = 'Working…',
@@ -50,7 +50,7 @@ final class AgentUiStrings {
     this.durationFormatter,
   });
 
-  const AgentUiStrings.english() : this();
+  const AgentSurfaceStrings.english() : this();
 
   final String stop;
   final String retry;
@@ -90,13 +90,13 @@ final class AgentUiStrings {
       '$count ${count == 1 ? 'step' : 'steps'}';
 }
 
-/// Design tokens for `agent_ui` Layer 2 presets.
+/// Design tokens for `agent_surface` Layer 2 presets.
 ///
 /// Works with zero Material or Cupertino coupling. Automatically adapts to
-/// system brightness when no [AgentUiTheme] ancestor is provided.
+/// system brightness when no [AgentSurfaceTheme] ancestor is provided.
 @immutable
-final class AgentUiThemeData {
-  const AgentUiThemeData({
+final class AgentSurfaceThemeData {
+  const AgentSurfaceThemeData({
     required this.brightness,
     required this.surfaceColor,
     required this.elevatedSurfaceColor,
@@ -120,19 +120,19 @@ final class AgentUiThemeData {
     this.runIndicatorBuilder,
     this.stepStatusIconBuilder,
     this.fontFamily,
-    this.strings = const AgentUiStrings.english(),
+    this.strings = const AgentSurfaceStrings.english(),
   });
 
-  factory AgentUiThemeData.light({
+  factory AgentSurfaceThemeData.light({
     Color accentColor = const Color(0xFF2563EB),
     String? fontFamily,
     BoxDecoration? pillDecoration,
     BoxDecoration? sheetDecoration,
     AgentRunIndicatorBuilder? runIndicatorBuilder,
     AgentStepStatusIconBuilder? stepStatusIconBuilder,
-    AgentUiStrings strings = const AgentUiStrings.english(),
+    AgentSurfaceStrings strings = const AgentSurfaceStrings.english(),
   }) {
-    return AgentUiThemeData(
+    return AgentSurfaceThemeData(
       brightness: Brightness.light,
       surfaceColor: const Color(0xFFFFFFFF),
       elevatedSurfaceColor: const Color(0xFFF8FAFC),
@@ -156,16 +156,16 @@ final class AgentUiThemeData {
     );
   }
 
-  factory AgentUiThemeData.dark({
+  factory AgentSurfaceThemeData.dark({
     Color accentColor = const Color(0xFF60A5FA),
     String? fontFamily,
     BoxDecoration? pillDecoration,
     BoxDecoration? sheetDecoration,
     AgentRunIndicatorBuilder? runIndicatorBuilder,
     AgentStepStatusIconBuilder? stepStatusIconBuilder,
-    AgentUiStrings strings = const AgentUiStrings.english(),
+    AgentSurfaceStrings strings = const AgentSurfaceStrings.english(),
   }) {
-    return AgentUiThemeData(
+    return AgentSurfaceThemeData(
       brightness: Brightness.dark,
       surfaceColor: const Color(0xFF111827),
       elevatedSurfaceColor: const Color(0xFF1F2937),
@@ -219,7 +219,7 @@ final class AgentUiThemeData {
   final AgentStepStatusIconBuilder? stepStatusIconBuilder;
 
   final String? fontFamily;
-  final AgentUiStrings strings;
+  final AgentSurfaceStrings strings;
 
   TextStyle textStyle({
     double fontSize = 14,
@@ -247,7 +247,7 @@ final class AgentUiThemeData {
     );
   }
 
-  AgentUiThemeData copyWith({
+  AgentSurfaceThemeData copyWith({
     Brightness? brightness,
     Color? surfaceColor,
     Color? elevatedSurfaceColor,
@@ -271,9 +271,9 @@ final class AgentUiThemeData {
     AgentRunIndicatorBuilder? runIndicatorBuilder,
     AgentStepStatusIconBuilder? stepStatusIconBuilder,
     String? fontFamily,
-    AgentUiStrings? strings,
+    AgentSurfaceStrings? strings,
   }) {
-    return AgentUiThemeData(
+    return AgentSurfaceThemeData(
       brightness: brightness ?? this.brightness,
       surfaceColor: surfaceColor ?? this.surfaceColor,
       elevatedSurfaceColor: elevatedSurfaceColor ?? this.elevatedSurfaceColor,
@@ -305,7 +305,7 @@ final class AgentUiThemeData {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        (other is AgentUiThemeData &&
+        (other is AgentSurfaceThemeData &&
             other.brightness == brightness &&
             other.surfaceColor == surfaceColor &&
             other.elevatedSurfaceColor == elevatedSurfaceColor &&
@@ -361,29 +361,29 @@ final class AgentUiThemeData {
       ]);
 }
 
-/// Inherited theme provider for `agent_ui` Layer 2 presets.
-final class AgentUiTheme extends InheritedWidget {
-  const AgentUiTheme({
+/// Inherited theme provider for `agent_surface` Layer 2 presets.
+final class AgentSurfaceTheme extends InheritedWidget {
+  const AgentSurfaceTheme({
     super.key,
     required this.data,
     required super.child,
   });
 
-  final AgentUiThemeData data;
+  final AgentSurfaceThemeData data;
 
-  /// Resolves the nearest [AgentUiThemeData], or derives light/dark defaults
+  /// Resolves the nearest [AgentSurfaceThemeData], or derives light/dark defaults
   /// from [MediaQuery.platformBrightnessOf].
-  static AgentUiThemeData of(BuildContext context) {
+  static AgentSurfaceThemeData of(BuildContext context) {
     final inherited =
-        context.dependOnInheritedWidgetOfExactType<AgentUiTheme>();
+        context.dependOnInheritedWidgetOfExactType<AgentSurfaceTheme>();
     if (inherited != null) return inherited.data;
     final brightness = MediaQuery.maybePlatformBrightnessOf(context) ??
         Brightness.light;
     return brightness == Brightness.dark
-        ? AgentUiThemeData.dark()
-        : AgentUiThemeData.light();
+        ? AgentSurfaceThemeData.dark()
+        : AgentSurfaceThemeData.light();
   }
 
   @override
-  bool updateShouldNotify(AgentUiTheme oldWidget) => data != oldWidget.data;
+  bool updateShouldNotify(AgentSurfaceTheme oldWidget) => data != oldWidget.data;
 }
