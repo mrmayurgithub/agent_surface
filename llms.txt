@@ -1,0 +1,116 @@
+# agent_surface
+
+> Backend- and SDK-agnostic, 3-layer Flutter UI and state engine (v0.1.0) for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery.
+
+Flutter >= 3.27.0 · Dart >= 3.6.0 · only third-party Dart dependency: `meta`.
+
+## Entrypoints and Layer Boundaries
+
+Verified by `test/layer_boundaries_test.dart`:
+- `import 'package:agent_surface/core.dart';` — pure Dart, zero `package:flutter/` imports, injectable `AgentClock`.
+- `import 'package:agent_surface/headless.dart';` — `package:flutter/widgets.dart` only, zero Material or Cupertino imports. Re-exports `core.dart`.
+- `import 'package:agent_surface/presets.dart';` — `package:flutter/widgets.dart` only, zero Material or Cupertino imports (custom-painted `CustomPaint` glyphs, no icon font required; `textStyle(inherit: false)` safe above `Scaffold`). Re-exports `headless.dart`.
+- `import 'package:agent_surface/agent_surface.dart';` — convenience barrel re-exporting `core.dart`, `headless.dart`, and `presets.dart`.
+
+## Design Summary
+
+- **4 granular listener channels** on `AgentRunController`: `addListener` (all transitions), `addStructureListener` (run start/reset, step added, `resumeRun` error removal, step runtime-type replacement), `addStatusListener` (status, headline, timing, error), `addStepListener(stepId, ...)` (single-step updates). High-frequency `appendReasoning` deltas on an existing step never notify structure or status listeners.
+- **Run-ID isolation:** every mutation accepts an optional `runId`; stale updates for cancelled or superseded runs are dropped. `bindEvents` uses generation tokens and auto-detaches on `startRun`, `resumeRun`, `cancelRun`, `reset`, `applyEvent(RunStartedEvent(...))`, and `dispose`.
+- **Coalescing:** `reasoningCoalesceInterval` batches `appendReasoning` deltas into bounded snapshots; `flushReasoning()` publishes immediately.
+- **Motion, timers, accessibility:** presets read `MediaQuery.maybeDisableAnimationsOf`; `AgentStatus`, `ReasoningStream`, and `ToolCall` pause elapsed timers when `TickerMode.valuesOf(context).enabled` is `false`; `AssistantPill` wraps its own overlay subtree in `PopScope` + `BackButtonListener` (when an ancestor `Router` has a `backButtonDispatcher`), `FocusScope`, `BlockSemantics`, and `Semantics(scopesRoute: true)`.
+
+## Core API (`package:agent_surface/core.dart`)
+
+### Typedefs & Exceptions
+- `typedef AgentClock = DateTime Function();`
+- `typedef AgentListener = void Function();`
+- `typedef AgentStepListener = void Function(AgentStep step);`
+- `typedef AgentHeadlineFormatter = String Function(AgentRunStatus status, List<AgentStep> steps);`
+- `final class AgentRunInactiveException implements Exception { final String message; }` — thrown by `trackTool` before invoking `action` when disposed or target run is inactive.
+- `final class ToolProgressReporter` — `{ bool get isCancelled; void report({double? progress, String? label}); }`
+
+### `AgentRunController`
+```dart
+AgentRunController({
+  AgentClock? clock, // defaults to DateTime.now
+  AgentHeadlineFormatter? headlineFormatter,
+  Duration? reasoningCoalesceInterval, // null => synchronous; e.g. Duration(milliseconds: 16)
+  void Function(String runId)? onCancel, // fires on cancelRun and superseding startRun (after start)
+})
+```
+- **Properties:** `AgentRunState get state`, `Stream<AgentRunState> get stream` (broadcast), `bool get isDisposed`, `DateTime now()`.
+- **Listeners:** `addListener`/`removeListener`, `addStructureListener`/`removeStructureListener`, `addStatusListener`/`removeStatusListener`, `addStepListener(String stepId, AgentStepListener)`/`removeStepListener(String stepId, AgentStepListener)`.
+- **Run lifecycle:**
+  - `String startRun({String? runId, String? headline})` — clears previous steps, detaches bound stream, fires `onCancel(prevId)` after starting if superseding an active run.
+  - `void setHeadline(String? headline, {String? runId})` — `null`/empty restores automatic headline derivation.
+  - `void completeRun({String? headline, String? runId})` — flushes reasoning; finalizes active reasoning/tool steps as `done` and active custom steps via `markCancelled(now)`.
+  - `void failRun(Object error, {String? code, bool recoverable = true, String? runId})` — cancels active steps and appends an `ErrorStep`.
+  - `String resumeRun({String? headline, bool removeErrorSteps = true})` — resumes a `failed` or `cancelled` run in place with the same `runId`, clears `error`/`endedAt`, removes `ErrorStep`s when `removeErrorSteps` is `true`; returns `''` otherwise.
+  - `void cancelRun({String? runId})` — detaches bound stream, marks active steps cancelled, fires `onCancel(runId)`.
+  - `void reset()` — detaches bound stream, returns to `AgentRunStatus.idle`, clears steps.
+  - `Future<void> dispose()` — cancels timers/subscriptions, clears listeners, closes `stream`.
+- **Reasoning:**
+  - `String startReasoning({String? id, String? summary, String? runId})`
+  - `void appendReasoning(String delta, {String? id, String? runId})`
+  - `void flushReasoning()`
+  - `void finishReasoning({String? id, String? summary, String? runId})`
+- **Tools:**
+  - `String startToolCall({String? id, required String name, String? label, Map<String, Object?>? args, String? runId})` — explicit `id` replaces an existing step with that `id` in place.
+  - `void updateToolCall(String id, {double? progress, String? label, String? runId})`
+  - `void finishToolCall(String id, {Object? result, String? runId})`
+  - `void failToolCall(String id, Object error, {String? runId})`
+  - `Future<T> trackTool<T>({required String name, String? label, Map<String, Object?>? args, String? runId, required Future<T> Function(ToolProgressReporter progress) action})`
+- **Custom steps:** `void addStep(AgentStep step, {String? runId})`, `void updateStep(AgentStep step, {String? runId})`.
+- **Event streams:**
+  - `StreamSubscription<AgentEvent> bindEvents(Stream<AgentEvent> events, {bool failOnUnexpectedClose = false})` — on EOF while active, completes run (`false`) or fails with code `'STREAM_CLOSED'` (`true`).
+  - `void applyEvent(AgentEvent event, {String? runId})`
+
+### `AgentRunState` (`@immutable`)
+- `AgentRunState.idle()`
+- Fields: `runId`, `status`, `UnmodifiableListView<AgentStep> steps`, `activeHeadline`, `explicitHeadline`, `startedAt`, `endedAt`, `error`, `structureVersion`, `statusVersion`.
+- Getters/methods: `isRunning` (`running` or `waitingForUser`), `isIdle`, `activeStepCount`, `elapsedAt(DateTime now)`, `elapsed`, `stepById(String id)`.
+
+### Enums & `AgentStep` Hierarchy (`@immutable`)
+- `enum AgentRunStatus { idle, running, waitingForUser, completed, failed, cancelled }`
+- `enum StepStatus { queued, running, waitingForUser, done, failed, cancelled }`
+- `abstract class AgentStep`: `id`, `status`, `startedAt`, `endedAt`, `String get displayLabel`, `isActive`, `isTerminal`, `elapsedAt(DateTime)`, `elapsed`, `AgentStep markCancelled(DateTime endedAt)`.
+- `final class ReasoningStep extends AgentStep`: `summary`, `content`, `copyWith(...)`.
+- `final class ToolCallStep extends AgentStep`: `name`, `label`, `Map<String, Object?> args`, `result`, `error`, `progress`, `copyWith(...)`.
+- `final class ErrorStep extends AgentStep`: `message`, `code`, `recoverable` (default `true`; `status` is always `StepStatus.failed`).
+
+### `sealed class AgentEvent` (14 variants)
+`RunStartedEvent({headline})`, `HeadlineUpdatedEvent(headline)`, `ReasoningStartedEvent({id, summary})`, `ReasoningDeltaEvent(delta, {id})`, `ReasoningFinishedEvent({id, summary})`, `ToolCallStartedEvent({id, required name, label, args})`, `ToolCallUpdatedEvent(id, {progress, label})`, `ToolCallFinishedEvent(id, {result})`, `ToolCallFailedEvent(id, error)`, `StepAddedEvent(step)`, `StepUpdatedEvent(step)`, `RunCompletedEvent({headline})`, `RunFailedEvent(error, {code, recoverable = true})`, `RunCancelledEvent()`.
+
+## Headless API (`package:agent_surface/headless.dart`)
+
+- `AgentRunScope({required AgentRunController controller, required Widget child})` — `of(context)` / `maybeOf(context)`. All builders accept an optional `controller:` and fall back to `AgentRunScope.of(context)`.
+- `String formatAgentDuration(Duration duration, {bool precise = false})` — e.g. `"0.4s"`, `"2.3s"`, `"<1s"`, `"4s"`, `"1m 12s"`.
+- `AgentStatus.builder({controller, bool liveElapsed = false, Duration tickInterval = const Duration(milliseconds: 250), required Widget Function(BuildContext, AgentRunState, Duration elapsed) builder})`
+- `AgentTimeline.builder({controller, bool rebuildOnStepUpdates = false, required Widget Function(BuildContext, AgentRunState, List<AgentStep>) builder})`
+- `AgentStepView<T extends AgentStep>.builder({required String stepId, T? initialStep, controller, required Widget Function(BuildContext, T step) builder})`
+- `ReasoningStream.builder({ReasoningStep? step, String? stepId, controller, bool initiallyExpanded = false, bool autoCollapseOnDone = false, ValueChanged<bool>? onExpandedChanged, Duration tickInterval = const Duration(milliseconds: 100), required Widget Function(BuildContext, ReasoningStep, ReasoningStreamUiState) builder})`
+  - `ReasoningStreamUiState`: `isExpanded`, `toggle()`, `setExpanded(bool)`, `elapsed`, `formattedElapsed`.
+- `ToolCall.builder({ToolCallStep? step, String? stepId, controller, bool liveElapsed = true, Duration tickInterval = const Duration(milliseconds: 200), required Widget Function(BuildContext, ToolCallStep, Duration elapsed) builder})`
+
+## Presets API (`package:agent_surface/presets.dart`)
+
+- `AssistantPillController extends ChangeNotifier` — `bool get isExpanded`, `expand()`, `collapse()`, `toggle()`.
+- `AssistantPill({controller, pillController, alignment = Alignment.bottomCenter, margin = EdgeInsets.symmetric(horizontal: 16, vertical: 14), bottomOffset = 0.0, sheetMaxHeightFactor = 0.68, showCancelButton = true, showConnectors = false, animateEntries = true, hideWhenIdle = true, stepBuilder, toolSubtitleBuilder, pillBuilder, sheetBuilder, sheetFooterBuilder, onPillTap, onRetry, onDismiss, onCancelTap, onExpandedChanged, onReasoningExpandedChanged})`
+- `AssistantHost({required controller, required child, AgentSurfaceThemeData? theme, ...all AssistantPill params})` — wraps `child` + `AssistantPill` in `AgentRunScope` and optional `AgentSurfaceTheme`.
+- `AgentStepTimeline({controller, stepBuilder, toolSubtitleBuilder, emptyBuilder, onRetry, onReasoningExpandedChanged, expandActiveReasoning = false, showConnectors = false, animateEntries = true, spacing = 10.0})`
+- `ReasoningAccordion({ReasoningStep? step, String? stepId, controller, initiallyExpanded = false, autoCollapseOnDone = true, onExpandedChanged, headerBuilder, contentBuilder})`
+- `AgentSurfaceTheme({required AgentSurfaceThemeData data, required Widget child})` — `AgentSurfaceTheme.of(context)` falls back to `.light()` / `.dark()` via `MediaQuery.platformBrightnessOf`.
+- `AgentSurfaceThemeData` — `.light(...)`, `.dark(...)`, `copyWith(...)`, `textStyle({fontSize = 14, fontWeight = FontWeight.w400, color, height, letterSpacing, tabularNumbers = false})` (`inherit: false`), `pillDecoration`, `sheetDecoration`, `runIndicatorBuilder`, `stepStatusIconBuilder`, `strings`.
+- `AgentSurfaceStrings` — `.english()`, customizable labels, plural/label builders (`thinkingLabel`, `thoughtForLabel`, `stoppedThinkingLabel`, `stepCountLabel`), semantics labels, optional `durationFormatter`.
+- Custom-painted glyphs: `AgentPulseDot`, `AgentStepStatusIcon`, `AgentChevron`, `AgentCloseGlyph`.
+
+## Eject CLI (`bin/eject.dart`)
+
+```bash
+dart run agent_surface:eject list
+dart run agent_surface:eject <target> [target ...] [options]
+```
+- **Targets (7):** `theme`, `glyphs`, `reasoning`, `timeline`, `pill`, `all` (every preset + `agent_surface_presets.dart` barrel), `skill` (`SKILL.md`; must be ejected on its own).
+- **Options:** `-o, --out <dir>` (defaults: `lib/agent_surface`; `skill`: `.agents/skills/agent_surface`), `-f, --force` (overwrite existing), `--dry-run`, `--list`, `-h, --help`.
+- **Import rewriting:** copies transitive preset files, rewrites `../../core.dart` and `../../headless.dart` to `package:agent_surface/core.dart` and `package:agent_surface/headless.dart`, keeps sibling preset imports local.
+- **Exit codes:** `0` ok, `1` failure, `64` usage error.
