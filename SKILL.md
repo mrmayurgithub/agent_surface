@@ -44,25 +44,25 @@ final controller = AgentRunController(
   onCancel: (runId) => client.cancelRun(runId), // client: your request client
 );
 
-Future<void> search() async {
+Future<void> buildCart() async {
   const traceId = 'trace-123'; // or an ID from your backend
   final runId = controller.startRun(
     runId: traceId,
-    headline: 'Comparing flights…',
+    headline: 'Building grocery cart…',
   );
-  controller.appendReasoning('Checking direct routes…', runId: runId);
+  controller.appendReasoning('Planning ingredients for 4…', runId: runId);
   await controller.trackTool<void>(
-    name: 'search_flights',
-    label: 'Checking fares…',
+    name: 'search_dairy',
+    label: 'Checking dairy aisle…',
     runId: runId,
     action: (progress) async {
-      progress.report(progress: 0.5, label: 'Comparing fares…');
+      progress.report(progress: 0.5, label: 'Adding paneer and butter…');
       final result = await api.search(); // api: your data source
       if (progress.isCancelled) return;
       useResult(result); // apply the result to your app state
     },
   );
-  controller.completeRun(headline: 'Best match found', runId: runId);
+  controller.completeRun(headline: 'Cart ready', runId: runId);
 }
 ```
 

@@ -2,28 +2,28 @@ import 'package:agent_surface/presets.dart';
 import 'package:flutter/widgets.dart';
 
 import 'demo_steps.dart';
+import 'grocery_catalog.dart';
 
 /// Custom `stepBuilder` passed to `AssistantHost(stepBuilder: ...)`.
 ///
-/// Replaces only tool cards and [FlightMatchStep] cards with airline-coded
-/// UI. Reasoning, errors, the pill, and the sheet chrome keep their presets.
+/// Overrides only tool calls and [SubstitutionStep] cards with Basket aisle
+/// styling. Reasoning, errors, the pill, and the sheet chrome keep presets.
 Widget? buildCustomStepCard(
   BuildContext context,
   AgentStep step,
   int index,
 ) {
-  if (step is FlightMatchStep) {
-    return _BrandedFlightMatchCard(step: step);
+  if (step is SubstitutionStep) {
+    return _CustomSubstitutionCard(step: step);
   }
   if (step is ToolCallStep) {
-    return _BrandedAirlineToolCard(step: step);
+    return _CustomAisleToolCard(step: step);
   }
-  // Return null to keep the default ReasoningAccordion and ErrorStep presets.
   return null;
 }
 
-final class _BrandedAirlineToolCard extends StatelessWidget {
-  const _BrandedAirlineToolCard({required this.step});
+final class _CustomAisleToolCard extends StatelessWidget {
+  const _CustomAisleToolCard({required this.step});
 
   final ToolCallStep step;
 
@@ -31,7 +31,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AgentSurfaceTheme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final brand = _brandFor(step.name, theme.accentColor, isDark: isDark);
+    final aisle = _aisleBadgeFor(step.name, theme.accentColor, isDark: isDark);
 
     return ToolCall.builder(
       step: step,
@@ -42,7 +42,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
         final borderColor = isFailed
             ? theme.errorColor.withValues(alpha: 0.45)
             : isRunning
-                ? brand.color.withValues(alpha: 0.38)
+                ? aisle.color.withValues(alpha: 0.38)
                 : theme.borderColor;
 
         return DecoratedBox(
@@ -60,23 +60,24 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Container(
-                      width: 28,
-                      height: 28,
-                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
-                        color: brand.color.withValues(alpha: 0.12),
+                        color: aisle.color.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: brand.color.withValues(alpha: 0.22),
+                          color: aisle.color.withValues(alpha: 0.24),
                         ),
                       ),
                       child: Text(
-                        brand.code,
+                        aisle.code,
                         style: theme.textStyle(
-                          fontSize: 10.5,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
-                          color: brand.color,
+                          letterSpacing: 0.4,
+                          color: aisle.color,
                         ),
                       ),
                     ),
@@ -98,7 +99,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _statusLabel(current, isRunning),
+                            _statusLabel(current),
                             style: theme.textStyle(
                               fontSize: 10.5,
                               tabularNumbers: true,
@@ -133,7 +134,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
                             ColoredBox(color: theme.borderColor),
                             FractionallySizedBox(
                               widthFactor: progress.clamp(0.0, 1.0),
-                              child: ColoredBox(color: brand.color),
+                              child: ColoredBox(color: aisle.color),
                             ),
                           ],
                         ),
@@ -160,16 +161,15 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
   }
 }
 
-final class _BrandedFlightMatchCard extends StatelessWidget {
-  const _BrandedFlightMatchCard({required this.step});
+final class _CustomSubstitutionCard extends StatelessWidget {
+  const _CustomSubstitutionCard({required this.step});
 
-  final FlightMatchStep step;
+  final SubstitutionStep step;
 
   @override
   Widget build(BuildContext context) {
     final theme = AgentSurfaceTheme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final brand = _brandFor(step.airline, theme.accentColor, isDark: isDark);
     final onPrice = isDark ? const Color(0xFF06121F) : const Color(0xFFFFFFFF);
 
     return DecoratedBox(
@@ -178,12 +178,12 @@ final class _BrandedFlightMatchCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            theme.accentColor.withValues(alpha: 0.13),
-            theme.successColor.withValues(alpha: 0.08),
+            theme.warningColor.withValues(alpha: 0.12),
+            theme.accentColor.withValues(alpha: 0.08),
           ],
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.accentColor.withValues(alpha: 0.36)),
+        border: Border.all(color: theme.warningColor.withValues(alpha: 0.36)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -191,107 +191,78 @@ final class _BrandedFlightMatchCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: theme.accentColor,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'TOP MATCH',
-                      style: theme.textStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
-                        color: theme.accentColor,
-                      ),
-                    ),
-                  ],
-                ),
-                _MatchPill(
-                  label: '${step.onTimePercent}% on-time',
-                  color: theme.successColor,
-                  background: theme.successColor.withValues(alpha: 0.14),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
             Row(
               children: <Widget>[
                 Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
+                  width: 6,
+                  height: 6,
                   decoration: BoxDecoration(
-                    color: brand.color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: brand.color.withValues(alpha: 0.26),
-                    ),
-                  ),
-                  child: Text(
-                    step.flightCode.split('-').first,
-                    style: theme.textStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                      color: brand.color,
-                    ),
+                    shape: BoxShape.circle,
+                    color: theme.warningColor,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 6),
+                Text(
+                  'SUBSTITUTION',
+                  style: theme.textStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                    color: theme.warningColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        '${step.airline} ${step.flightCode}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        'Out of stock: ${step.unavailableItem}',
+                        style: theme.textStyle(
+                          fontSize: 11.5,
+                          color: theme.textMutedColor,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        step.replacementItem,
                         style: theme.textStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
+                          letterSpacing: -0.2,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 4),
                       Text(
-                        '${step.departure} → ${step.arrival} · Non-stop',
+                        step.reason,
                         style: theme.textStyle(
                           fontSize: 11.5,
-                          tabularNumbers: true,
                           color: theme.textSecondaryColor,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 11,
-                    vertical: 8,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     color: theme.accentColor,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    _inr(step.priceInr),
+                    formatInr(step.priceInr),
                     style: theme.textStyle(
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
                       tabularNumbers: true,
                       color: onPrice,
@@ -300,23 +271,6 @@ final class _BrandedFlightMatchCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                _MatchPill(
-                  label: 'Save ${_inr(step.savingsInr)}',
-                  color: theme.successColor,
-                  background: theme.successColor.withValues(alpha: 0.14),
-                ),
-                _MatchPill(
-                  label: 'Non-stop',
-                  color: theme.textSecondaryColor,
-                  background: theme.borderColor.withValues(alpha: 0.5),
-                ),
-              ],
-            ),
           ],
         ),
       ),
@@ -324,41 +278,7 @@ final class _BrandedFlightMatchCard extends StatelessWidget {
   }
 }
 
-final class _MatchPill extends StatelessWidget {
-  const _MatchPill({
-    required this.label,
-    required this.color,
-    required this.background,
-  });
-
-  final String label;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = AgentSurfaceTheme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Text(
-        label,
-        style: theme.textStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          tabularNumbers: true,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
-String _statusLabel(ToolCallStep step, bool isRunning) {
+String _statusLabel(ToolCallStep step) {
   return switch (step.status) {
     StepStatus.queued => 'Queued',
     StepStatus.running => step.progress == null
@@ -371,43 +291,29 @@ String _statusLabel(ToolCallStep step, bool isRunning) {
   };
 }
 
-({String code, Color color}) _brandFor(
-  String hint,
+({String code, Color color}) _aisleBadgeFor(
+  String toolName,
   Color fallback, {
   required bool isDark,
 }) {
-  final normalized = hint.toLowerCase();
-  if (normalized.contains('indigo')) {
+  final normalized = toolName.toLowerCase();
+  if (normalized.contains('dairy') || normalized.contains('cream')) {
     return (
-      code: '6E',
+      code: 'DAIRY',
       color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8),
     );
   }
-  if (normalized.contains('air_india') ||
-      normalized.contains('air india')) {
+  if (normalized.contains('vegetable') || normalized.contains('produce')) {
     return (
-      code: 'AI',
-      color: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+      code: 'PRODUCE',
+      color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
     );
   }
-  if (normalized.contains('akasa')) {
+  if (normalized.contains('pantry') || normalized.contains('staple')) {
     return (
-      code: 'QP',
-      color: isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C),
+      code: 'PANTRY',
+      color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
     );
   }
-  return (code: 'TOOL', color: fallback);
-}
-
-String _inr(int value) {
-  final digits = value.toString();
-  if (digits.length <= 3) return '₹$digits';
-  final lastThree = digits.substring(digits.length - 3);
-  final head = digits.substring(0, digits.length - 3);
-  final buffer = StringBuffer();
-  for (var i = 0; i < head.length; i++) {
-    if (i > 0 && (head.length - i) % 2 == 0) buffer.write(',');
-    buffer.write(head[i]);
-  }
-  return '₹$buffer,$lastThree';
+  return (code: 'STORE', color: fallback);
 }

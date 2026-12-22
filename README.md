@@ -43,17 +43,17 @@ class _DemoState extends State<Demo> {
   }
 
   Future<void> _run() async {
-    final runId = _controller.startRun(headline: 'Planning a trip');
-    _controller.appendReasoning('Comparing direct routes…', runId: runId);
+    final runId = _controller.startRun(headline: 'Building grocery cart');
+    _controller.appendReasoning('Planning ingredients for 4…', runId: runId);
     await _controller.trackTool<void>(
-      name: 'search_flights',
+      name: 'search_dairy',
       runId: runId,
       action: (progress) async {
         progress.report(progress: 0.5);
         await Future<void>.delayed(const Duration(milliseconds: 300));
       },
     );
-    _controller.completeRun(runId: runId);
+    _controller.completeRun(headline: 'Cart ready: 2 items · ₹242', runId: runId);
   }
 
   @override
@@ -63,7 +63,7 @@ class _DemoState extends State<Demo> {
       child: Center(
         child: FilledButton(
           onPressed: _run,
-          child: const Text('Run agent'),
+          child: const Text('Build cart'),
         ),
       ),
     ),
@@ -87,4 +87,4 @@ class _DemoState extends State<Demo> {
 ## More
 
 - [SKILL.md](SKILL.md) has implementation rules and recipes for coding agents.
-- [example/README.md](example/README.md) describes the example app; run `cd example && flutter run`. Hosted pub.dev API docs do not exist yet.
+- [example/README.md](example/README.md) describes the Basket grocery example app; run `cd example && flutter run`. Hosted pub.dev API docs do not exist yet.

@@ -8,4 +8,4 @@
 - Slot builders for overriding the pill, sheet, footer, step rows, and tool subtitles.
 - Custom step subclasses rendered in preset or headless timelines.
 - `dart run agent_surface:eject` copies preset source or `SKILL.md` into an app.
-- Example app with four modes: Presets, Custom steps, Headless, Stress test.
+- Basket grocery example app with four modes: Presets, Custom steps, Headless, Stress test.

@@ -2,196 +2,330 @@ import 'dart:async';
 
 import 'package:agent_surface/core.dart';
 
-/// Custom domain [AgentStep] subclass demonstrating core extensibility.
+import 'grocery_catalog.dart';
+
+/// Custom domain [AgentStep] subclass showing an out-of-stock substitution.
 ///
 /// Works in both headless builders and preset timelines.
-final class FlightMatchStep extends AgentStep {
-  const FlightMatchStep({
+final class SubstitutionStep extends AgentStep {
+  const SubstitutionStep({
     required super.id,
     required super.status,
     required super.startedAt,
     super.endedAt,
-    required this.airline,
-    required this.flightCode,
-    required this.departure,
-    required this.arrival,
+    required this.unavailableItem,
+    required this.replacementItem,
     required this.priceInr,
-    required this.savingsInr,
-    required this.onTimePercent,
+    required this.reason,
   });
 
-  final String airline;
-  final String flightCode;
-  final String departure;
-  final String arrival;
+  final String unavailableItem;
+  final String replacementItem;
   final int priceInr;
-  final int savingsInr;
-  final int onTimePercent;
+  final String reason;
 
   @override
-  String get displayLabel => '$airline $flightCode · ₹$priceInr';
+  String get displayLabel =>
+      'Replaced $unavailableItem with $replacementItem · ${formatInr(priceInr)}';
 
   @override
-  FlightMatchStep markCancelled(DateTime endedAt) {
+  SubstitutionStep markCancelled(DateTime endedAt) {
     if (isTerminal) return this;
-    return FlightMatchStep(
+    return SubstitutionStep(
       id: id,
       status: StepStatus.cancelled,
       startedAt: startedAt,
       endedAt: endedAt,
-      airline: airline,
-      flightCode: flightCode,
-      departure: departure,
-      arrival: arrival,
+      unavailableItem: unavailableItem,
+      replacementItem: replacementItem,
       priceInr: priceInr,
-      savingsInr: savingsInr,
-      onTimePercent: onTimePercent,
+      reason: reason,
     );
   }
 }
 
-/// Realistic simulated agent workflows driving a single [AgentRunController].
-final class FlightAgentSimulator {
-  FlightAgentSimulator(this.controller);
+/// Simulated grocery cart workflows driving an [AgentRunController] and
+/// [BasketCart].
+final class GroceryAgentSimulator {
+  GroceryAgentSimulator(
+    this.controller,
+    this.cart, {
+    this.stepDelayScale = 1.0,
+  });
+
+  static const String pantryToolStepId = 'tool_pantry';
 
   final AgentRunController controller;
+  final BasketCart cart;
 
-  /// Realistic consumer flight search using `trackTool`, streaming reasoning,
-  /// parallel tools, and a custom [FlightMatchStep].
-  Future<void> runFlightSearch({bool simulateError = false}) async {
+  /// Scales simulated delays (set to a small fraction in fast widget tests).
+  final double stepDelayScale;
+
+  Duration _scaled(int milliseconds) {
+    final ms = (milliseconds * stepDelayScale).round();
+    return Duration(milliseconds: ms < 1 ? 1 : ms);
+  }
+
+  /// Runs the ~10-second "Paneer butter masala for 4" cart-building workflow.
+  Future<void> runGroceryBuild({bool simulateError = false}) async {
+    cart.clearAgentItems();
     final runId = controller.startRun(
-      headline: 'Planning your BLR → DEL trip…',
+      headline: 'Building cart for Paneer butter masala…',
     );
 
+    // 1. Streamed reasoning (~2.2s): plan ingredients for 4 servings.
     final r1 = controller.startReasoning(
-      summary: 'Analyzing preferences',
+      summary: 'Planning ingredients for 4',
       runId: runId,
     );
     const thought1 =
-        'Filtering for non-stop morning departures from Bengaluru (BLR) to '
-        'New Delhi (DEL) under ₹6,500 with strong on-time reliability. '
-        'Querying IndiGo, Air India, and Akasa Air in parallel.';
+        'Paneer butter masala for 4 needs 400 g paneer, 100 g butter, 200 ml '
+        'fresh cream, 1 kg tomatoes, 500 g onions, 100 g cashews, ginger-garlic '
+        'paste, and kasuri methi. Checking dairy, vegetables, and pantry.';
     for (final word in thought1.split(' ')) {
-      await Future<void>.delayed(const Duration(milliseconds: 42));
+      await Future<void>.delayed(_scaled(55));
       if (!_isActive(runId)) return;
       controller.appendReasoning('$word ', id: r1, runId: runId);
     }
+    if (!_isActive(runId)) return;
     controller.finishReasoning(id: r1, runId: runId);
 
-    // Clear explicit headline so smart auto-headline shows "Running 3 tools…".
+    // Clear explicit headline so automatic derivation shows active tools.
     controller.setHeadline(null, runId: runId);
 
+    // 2. Parallel tool calls with staggered finish times (~4.8s total).
+    var pantryFailed = false;
     await Future.wait<void>(<Future<void>>[
-      _trackAirline(
-        runId: runId,
-        name: 'search_indigo',
-        startLabel: 'Checking IndiGo fares…',
-        doneLabel: 'IndiGo · 4 morning flights found',
-        stepMs: 220,
-      ),
-      _trackAirline(
-        runId: runId,
-        name: 'search_air_india',
-        startLabel: 'Checking Air India availability…',
-        doneLabel: 'Air India · 2 non-stop flights found',
-        stepMs: 300,
+      _runVegetablesTool(runId),
+      _runDairyTool(runId),
+      _runPantryTool(
+        runId,
         shouldFail: simulateError,
-      ),
-      _trackAirline(
-        runId: runId,
-        name: 'search_akasa',
-        startLabel: 'Checking Akasa Air prices…',
-        doneLabel: 'Akasa Air · 3 flights found',
-        stepMs: 250,
+        onFailed: () => pantryFailed = true,
       ),
     ]);
 
     if (!_isActive(runId)) return;
 
-    if (simulateError) {
+    if (pantryFailed) {
       controller.failRun(
-        'Air India GDS timed out after 3 retries. You can retry or view IndiGo and Akasa results.',
-        code: 'UPSTREAM_TIMEOUT',
+        'Pantry inventory did not respond. Retry to finish cashews, ginger-garlic paste, and kasuri methi.',
+        code: 'PANTRY_UNAVAILABLE',
         runId: runId,
       );
       return;
     }
 
-    await _finishFlightComparison(runId);
+    await _finishSubstitutionAndComplete(runId);
   }
 
-  /// Retries only the failed Air India check in place when recovering from a
-  /// failed flight search, keeping completed steps intact.
-  Future<void> retryFlightSearch() async {
-    final canResume = controller.state.status == AgentRunStatus.failed &&
+  /// Retries only the failed pantry search in place via `resumeRun`, replacing
+  /// the failed pantry step in the timeline and keeping earlier cart items.
+  Future<void> retryGroceryBuild() async {
+    final hasFailedPantry = controller.state.status == AgentRunStatus.failed &&
         controller.state.steps.any(
           (s) =>
               s is ToolCallStep &&
-              s.name == 'search_indigo' &&
-              s.status == StepStatus.done,
+              s.id == pantryToolStepId &&
+              s.status == StepStatus.failed,
         );
-    if (!canResume) {
-      await runFlightSearch();
+    if (!hasFailedPantry) {
+      await runGroceryBuild();
       return;
     }
 
     final runId = controller.resumeRun(
-      headline: 'Retrying Air India availability…',
+      headline: 'Retrying pantry items…',
     );
     if (runId.isEmpty) {
-      await runFlightSearch();
+      await runGroceryBuild();
       return;
     }
 
-    await _trackAirline(
-      runId: runId,
-      name: 'search_air_india',
-      startLabel: 'Retrying Air India availability…',
-      doneLabel: 'Air India · 2 non-stop flights found',
-      stepMs: 260,
-    );
+    await _runPantryTool(runId, shouldFail: false);
     if (!_isActive(runId)) return;
 
-    await _finishFlightComparison(runId);
+    await _finishSubstitutionAndComplete(runId);
   }
 
-  Future<void> _finishFlightComparison(String runId) async {
-    controller.setHeadline('Comparing 9 flights…', runId: runId);
+  Future<void> _runVegetablesTool(String runId) async {
+    try {
+      await controller.trackTool<String>(
+        name: 'search_vegetables',
+        label: 'Checking vegetables…',
+        runId: runId,
+        action: (progress) async {
+          progress.report(progress: 0.25);
+          await Future<void>.delayed(_scaled(900));
+          if (progress.isCancelled || !_isActive(runId)) return '';
+          cart.setAgentItem(BasketCatalog.tomatoes);
+
+          progress.report(
+            progress: 0.65,
+            label: 'Adding tomatoes and onions…',
+          );
+          await Future<void>.delayed(_scaled(1000));
+          if (progress.isCancelled || !_isActive(runId)) return '';
+          cart.setAgentItem(BasketCatalog.onions);
+
+          progress.report(
+            progress: 1.0,
+            label: 'Vegetables · Tomatoes 1 kg, Onions 500 g',
+          );
+          return 'Tomatoes 1 kg, Onions 500 g';
+        },
+      );
+    } catch (_) {
+      // Tool failure or cancellation is recorded by trackTool.
+    }
+  }
+
+  Future<void> _runDairyTool(String runId) async {
+    try {
+      await controller.trackTool<String>(
+        name: 'search_dairy',
+        label: 'Checking dairy aisle…',
+        runId: runId,
+        action: (progress) async {
+          progress.report(progress: 0.2);
+          await Future<void>.delayed(_scaled(1200));
+          if (progress.isCancelled || !_isActive(runId)) return '';
+          cart.setAgentItem(BasketCatalog.paneer);
+
+          progress.report(
+            progress: 0.6,
+            label: 'Adding paneer and butter…',
+          );
+          await Future<void>.delayed(_scaled(1300));
+          if (progress.isCancelled || !_isActive(runId)) return '';
+          cart.setAgentItem(BasketCatalog.butter);
+
+          progress.report(
+            progress: 0.9,
+            label: 'Checking fresh cream stock…',
+          );
+          await Future<void>.delayed(_scaled(900));
+          if (progress.isCancelled || !_isActive(runId)) return '';
+
+          progress.report(
+            progress: 1.0,
+            label: 'Dairy · Paneer, Butter (200 ml cream out of stock)',
+          );
+          return 'Paneer 400 g, Butter 100 g';
+        },
+      );
+    } catch (_) {
+      // Tool failure or cancellation is recorded by trackTool.
+    }
+  }
+
+  /// Uses explicit [pantryToolStepId] with `startToolCall` so retrying via
+  /// `resumeRun` replaces the failed pantry step in place with no duplicate.
+  Future<void> _runPantryTool(
+    String runId, {
+    required bool shouldFail,
+    VoidCallback? onFailed,
+  }) async {
+    final stepId = controller.startToolCall(
+      id: pantryToolStepId,
+      name: 'search_pantry',
+      label: 'Checking pantry staples…',
+      runId: runId,
+    );
+    if (stepId.isEmpty) return;
+
+    controller.updateToolCall(stepId, progress: 0.25, runId: runId);
+    await Future<void>.delayed(_scaled(1500));
+    if (!_isActive(runId)) return;
+
+    if (shouldFail) {
+      controller.failToolCall(
+        stepId,
+        TimeoutException('Pantry inventory timed out'),
+        runId: runId,
+      );
+      onFailed?.call();
+      return;
+    }
+
+    cart.setAgentItem(BasketCatalog.cashews);
+    controller.updateToolCall(
+      stepId,
+      progress: 0.55,
+      label: 'Adding cashews and ginger-garlic paste…',
+      runId: runId,
+    );
+    await Future<void>.delayed(_scaled(1500));
+    if (!_isActive(runId)) return;
+
+    cart.setAgentItem(BasketCatalog.gingerGarlicPaste);
+    controller.updateToolCall(
+      stepId,
+      progress: 0.85,
+      label: 'Adding kasuri methi…',
+      runId: runId,
+    );
+    await Future<void>.delayed(_scaled(1400));
+    if (!_isActive(runId)) return;
+
+    cart.setAgentItem(BasketCatalog.kasuriMethi);
+    controller.updateToolCall(
+      stepId,
+      progress: 1.0,
+      label: 'Pantry · Cashews, Ginger-garlic paste, Kasuri methi',
+      runId: runId,
+    );
+    controller.finishToolCall(
+      stepId,
+      result: 'Cashews 100 g, Ginger-garlic paste, Kasuri methi',
+      runId: runId,
+    );
+  }
+
+  Future<void> _finishSubstitutionAndComplete(String runId) async {
+    // 3. Streamed reasoning (~2.0s): explain cream substitution.
+    controller.setHeadline('Selecting a cream substitute…', runId: runId);
     final r2 = controller.startReasoning(
-      summary: 'Ranking best value',
+      summary: 'Substituting fresh cream',
       runId: runId,
     );
     const thought2 =
-        'IndiGo 6E-2134 departs at 07:15 AM (2h 45m non-stop) for ₹5,420 with '
-        '94% on-time score — saving ₹880 over Air India and ₹470 over Akasa.';
+        'Fresh cream 200 ml is out of stock. Two 100 ml packs match the '
+        'exact 200 ml needed for 4 servings at ₹84 total without changing '
+        'the recipe.';
     for (final word in thought2.split(' ')) {
-      await Future<void>.delayed(const Duration(milliseconds: 35));
+      await Future<void>.delayed(_scaled(60));
       if (!_isActive(runId)) return;
       controller.appendReasoning('$word ', id: r2, runId: runId);
     }
+    if (!_isActive(runId)) return;
     controller.finishReasoning(id: r2, runId: runId);
 
-    // Add a custom domain step.
+    // 4. Add substitute to cart and append custom SubstitutionStep.
+    cart.setAgentItem(
+      BasketCatalog.freshCream100,
+      quantity: 2,
+      substitutedFrom: 'Fresh cream 200 ml',
+    );
     final now = DateTime.now();
     controller.addStep(
-      FlightMatchStep(
-        id: 'match_best',
+      SubstitutionStep(
+        id: 'substitution_cream',
         status: StepStatus.done,
         startedAt: now,
         endedAt: now,
-        airline: 'IndiGo',
-        flightCode: '6E-2134',
-        departure: '07:15',
-        arrival: '10:00',
-        priceInr: 5420,
-        savingsInr: 880,
-        onTimePercent: 94,
+        unavailableItem: 'Fresh cream 200 ml',
+        replacementItem: 'Fresh cream 100 ml × 2',
+        priceInr: BasketCatalog.freshCream100.priceInr * 2,
+        reason: 'Matches the 200 ml needed for 4 servings.',
       ),
       runId: runId,
     );
 
+    // 5. Complete with computed cart count and total.
     controller.completeRun(
-      headline: 'Best match: IndiGo 6E-2134 · ₹5,420',
+      headline:
+          'Cart ready: ${cart.totalQuantity} items · ${formatInr(cart.totalInr)}',
       runId: runId,
     );
   }
@@ -202,23 +336,23 @@ final class FlightAgentSimulator {
       headline: 'Streaming 600 tokens…',
     );
     final rId = controller.startReasoning(
-      summary: 'Reasoning stream',
+      summary: 'Grocery reasoning stream',
       runId: runId,
     );
     const words = <String>[
-      'evaluating',
-      'fare-buckets',
-      'seat-map',
-      'baggage-rules',
-      'cancellation-fee',
-      'on-time-history',
-      'layover-risk',
-      'weather-delta',
-      'loyalty-points',
-      'coupon-stack',
+      'paneer',
+      'tomatoes',
+      'onions',
+      'butter',
+      'fresh-cream',
+      'cashews',
+      'ginger-garlic',
+      'kasuri-methi',
+      'stock-check',
+      'cart-total',
     ];
     for (var i = 0; i < 600; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 8));
+      await Future<void>.delayed(_scaled(8));
       if (!_isActive(runId)) return;
       final token = words[i % words.length];
       controller.appendReasoning('$token ', id: rId, runId: runId);
@@ -230,31 +364,43 @@ final class FlightAgentSimulator {
     );
   }
 
-  /// Fires 8 concurrent tools to test scrolling, parallel headlines, and
-  /// progress updates.
+  /// Fires 8 concurrent grocery tools to test scrolling, parallel headlines,
+  /// and progress updates.
   Future<void> runParallelBurst() async {
     final runId = controller.startRun();
     final tools = <(String, String, int)>[
-      ('search_indigo', 'Scanning IndiGo direct fares…', 180),
-      ('search_air_india', 'Scanning Air India direct fares…', 240),
-      ('search_akasa', 'Scanning Akasa Air promo fares…', 210),
-      ('check_coupons', 'Testing 14 bank and UPI coupons…', 270),
-      ('check_baggage', 'Comparing cabin and check-in limits…', 200),
-      ('check_ontime', 'Pulling 30-day DGCA punctuality…', 290),
-      ('check_seats', 'Inspecting window seat availability…', 230),
-      ('check_refund', 'Checking free cancellation…', 260),
+      ('search_dairy', 'Checking paneer and butter stock…', 180),
+      ('search_produce', 'Checking tomatoes and onions…', 240),
+      ('search_pantry', 'Checking cashews and spices…', 210),
+      ('check_cream', 'Checking fresh cream pack sizes…', 270),
+      ('check_bakery', 'Checking bakery aisle stock…', 200),
+      ('check_beverages', 'Checking tea and coffee packs…', 290),
+      ('check_staples', 'Checking rice and atta bags…', 230),
+      ('check_totals', 'Calculating cart subtotal…', 260),
     ];
 
     await Future.wait<void>(
-      tools.map(
-        (t) => _trackAirline(
-          runId: runId,
-          name: t.$1,
-          startLabel: t.$2,
-          doneLabel: '${t.$2.replaceAll('…', '')} ✓',
-          stepMs: t.$3,
-        ),
-      ),
+      tools.map((t) async {
+        try {
+          await controller.trackTool<String>(
+            name: t.$1,
+            label: t.$2,
+            runId: runId,
+            action: (progress) async {
+              for (final fraction in const <double>[0.25, 0.55, 0.85]) {
+                progress.report(progress: fraction);
+                await Future<void>.delayed(_scaled(t.$3));
+                if (progress.isCancelled) return '';
+              }
+              final doneLabel = '${t.$2.replaceAll('…', '')} ✓';
+              progress.report(progress: 1.0, label: doneLabel);
+              return doneLabel;
+            },
+          );
+        } catch (_) {
+          // Recorded by trackTool.
+        }
+      }),
     );
     if (!_isActive(runId)) return;
     controller.completeRun(
@@ -263,62 +409,30 @@ final class FlightAgentSimulator {
     );
   }
 
-  /// Tests an ultra-long headline followed by a cancel and restart.
+  /// Tests a long headline followed by a cancel and restart.
   Future<void> runLongHeadlineAndCancelRestart() async {
     final run1 = controller.startRun(
       headline:
-          'Comparing 42 multi-carrier non-stop and flexible-cancellation morning itineraries from Kempegowda International (BLR) to Indira Gandhi International (DEL)…',
+          'Checking dairy, fresh produce, dry spices, and pack-size substitutions across Basket aisles for Paneer butter masala for 4…',
     );
     controller.startToolCall(
-      name: 'search_indigo',
-      label: 'In-flight tool that will be cancelled mid-way…',
+      name: 'search_pantry',
+      label: 'Active pantry check that will be cancelled…',
       runId: run1,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    await Future<void>.delayed(_scaled(900));
     if (!_isActive(run1)) return;
 
-    // Cancel and immediately start a brand-new run (tests run-ID guard!).
     controller.cancelRun(runId: run1);
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    await runFlightSearch();
-  }
-
-  Future<void> _trackAirline({
-    required String runId,
-    required String name,
-    required String startLabel,
-    required String doneLabel,
-    required int stepMs,
-    bool shouldFail = false,
-  }) async {
-    try {
-      await controller.trackTool<String>(
-        name: name,
-        label: startLabel,
-        runId: runId,
-        action: (progress) async {
-          for (final p in <double>[0.25, 0.55, 0.85]) {
-            await Future<void>.delayed(Duration(milliseconds: stepMs));
-            if (!_isActive(runId)) return 'cancelled';
-            progress.report(progress: p);
-          }
-          await Future<void>.delayed(Duration(milliseconds: stepMs));
-          if (!_isActive(runId)) return 'cancelled';
-          if (shouldFail) {
-            throw Exception('504 Gateway Timeout from airline GDS');
-          }
-          progress.report(progress: 1.0, label: doneLabel);
-          return doneLabel;
-        },
-      );
-    } catch (_) {
-      // Captured by controller.trackTool as ToolCallStep.failed.
-    }
+    await Future<void>.delayed(_scaled(250));
+    await runGroceryBuild();
   }
 
   bool _isActive(String runId) {
     return !controller.isDisposed &&
-        controller.state.runId == runId &&
-        controller.state.isRunning;
+        controller.state.isRunning &&
+        controller.state.runId == runId;
   }
 }
+
+typedef VoidCallback = void Function();

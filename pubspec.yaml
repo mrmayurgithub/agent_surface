@@ -12,14 +12,12 @@ topics:
   - flutter
 
 screenshots:
-  - description: 'Presets: floating AssistantPill over a flight search screen.'
+  - description: 'Presets: AssistantPill over the Basket shop with the cart badge filling.'
     path: doc/assets/assistant_pill.png
-  - description: 'Custom steps: branded flight cards inside the default activity sheet.'
+  - description: 'Expanded sheet showing aisle tool calls and the cream substitution step.'
     path: doc/assets/partial_ejection.png
-  - description: 'Headless: custom UI built on AgentRunController builders.'
+  - description: 'Headless: custom grocery workspace built on AgentRunController builders.'
     path: doc/assets/headless_studio.png
-  - description: 'Stress test: 600-token reasoning stream and parallel tool calls.'
-    path: doc/assets/stress_lab.png
 
 environment:
   sdk: ^3.6.0

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'branded_step_cards.dart';
 import 'creative_headless_view.dart';
 import 'demo_steps.dart';
+import 'grocery_catalog.dart';
 import 'stress_lab_view.dart';
 
 void main() {
@@ -31,7 +32,22 @@ const Color _lightMuted = Color(0xFF52525B);
 enum _ShowcaseTab { presets, customSteps, headless, stressTest }
 
 final class AgentSurfaceShowcaseApp extends StatefulWidget {
-  const AgentSurfaceShowcaseApp({super.key});
+  const AgentSurfaceShowcaseApp({
+    super.key,
+    this.stepDelayScale = 1.0,
+    this.controller,
+    this.cart,
+  });
+
+  /// Scales simulated delays in [GroceryAgentSimulator] (tests can pass a small
+  /// fraction to run the full 10-second scenario rapidly).
+  final double stepDelayScale;
+
+  /// Optional externally owned controller for tests.
+  final AgentRunController? controller;
+
+  /// Optional externally owned cart for tests.
+  final BasketCart? cart;
 
   @override
   State<AgentSurfaceShowcaseApp> createState() =>
@@ -40,19 +56,87 @@ final class AgentSurfaceShowcaseApp extends StatefulWidget {
 
 final class _AgentSurfaceShowcaseAppState
     extends State<AgentSurfaceShowcaseApp> {
-  final AgentRunController _controller = AgentRunController();
-  late final FlightAgentSimulator _simulator = FlightAgentSimulator(
-    _controller,
-  );
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  late final BasketCart _cart;
+  late final bool _ownsCart;
+  late final AgentRunController _controller;
+  late final bool _ownsController;
+  late final GroceryAgentSimulator _simulator;
 
   _ShowcaseTab _tab = _ShowcaseTab.presets;
   bool _darkMode = true;
   bool _largeFontScale = false;
 
   @override
+  void initState() {
+    super.initState();
+    _ownsCart = widget.cart == null;
+    _cart = widget.cart ?? BasketCart();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ??
+        AgentRunController(headlineFormatter: _formatHeadline);
+    _simulator = GroceryAgentSimulator(
+      _controller,
+      _cart,
+      stepDelayScale: widget.stepDelayScale,
+    );
+  }
+
+  String _formatHeadline(AgentRunStatus status, List<AgentStep> steps) {
+    switch (status) {
+      case AgentRunStatus.idle:
+        return '';
+      case AgentRunStatus.completed:
+        final count = _cart.totalQuantity;
+        return 'Cart ready: $count ${count == 1 ? 'item' : 'items'} · ${formatInr(_cart.totalInr)}';
+      case AgentRunStatus.failed:
+        return 'Something went wrong';
+      case AgentRunStatus.cancelled:
+        final added = _cart.agentQuantityTotal;
+        return 'Stopped · $added ${added == 1 ? 'item' : 'items'} added';
+      case AgentRunStatus.waitingForUser:
+        return 'Needs your approval';
+      case AgentRunStatus.running:
+        final activeTools = <ToolCallStep>[];
+        ReasoningStep? activeReasoning;
+        AgentStep? activeOther;
+        for (final step in steps) {
+          if (!step.isActive) continue;
+          if (step is ToolCallStep) {
+            activeTools.add(step);
+          } else if (step is ReasoningStep) {
+            activeReasoning = step;
+          } else {
+            activeOther = step;
+          }
+        }
+        if (activeTools.length > 1) {
+          return 'Checking ${activeTools.length} aisles…';
+        }
+        if (activeTools.length == 1) return activeTools.first.label;
+        if (activeOther != null) return activeOther.displayLabel;
+        if (activeReasoning != null) return activeReasoning.displayLabel;
+        return 'Working…';
+    }
+  }
+
+  @override
   void dispose() {
-    unawaited(_controller.dispose());
+    if (_ownsController) {
+      unawaited(_controller.dispose());
+    }
+    if (_ownsCart) {
+      _cart.dispose();
+    }
     super.dispose();
+  }
+
+  void _openCart() {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => _CartScreen(cart: _cart),
+      ),
+    );
   }
 
   AgentSurfaceThemeData get _agentTheme {
@@ -75,7 +159,7 @@ final class _AgentSurfaceShowcaseAppState
       borderColor: border,
       textPrimaryColor: isDark ? _darkInk : _lightInk,
       textSecondaryColor: isDark ? _darkMuted : _lightMuted,
-      textMutedColor: isDark ? const Color(0xFF71717A) : const Color(0xFF71717A),
+      textMutedColor: const Color(0xFF71717A),
       accentColor: isDark ? _blue : const Color(0xFF2563EB),
       successColor: isDark ? _green : const Color(0xFF059669),
       errorColor: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
@@ -111,7 +195,7 @@ final class _AgentSurfaceShowcaseAppState
           ),
         ],
       ),
-      strings: const AgentSurfaceStrings(agentActivity: 'Flight agent'),
+      strings: const AgentSurfaceStrings(agentActivity: 'Basket assistant'),
     );
   }
 
@@ -122,11 +206,13 @@ final class _AgentSurfaceShowcaseAppState
     );
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'agent_surface showcase',
+      title: 'Basket · agent_surface',
       theme: themeData,
-      // Keeping AssistantHost in MaterialApp.builder keeps AssistantPill
-      // mounted across pushed routes and above the soft keyboard.
+      // Placing AssistantHost in MaterialApp.builder keeps AssistantPill
+      // mounted across pushed routes (system Back interception requires an
+      // enclosing ModalRoute or ancestor Router).
       builder: (context, child) {
         final appChild = child ?? const SizedBox.shrink();
 
@@ -135,23 +221,36 @@ final class _AgentSurfaceShowcaseAppState
             : AssistantHost(
                 controller: _controller,
                 theme: _agentTheme,
-                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                // Clear the 72px NavigationBar and its top hairline.
+                margin: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 bottomOffset: 84,
                 sheetMaxHeightFactor: 0.72,
                 showConnectors: true,
-                onRetry: _simulator.retryFlightSearch,
+                onRetry: _simulator.retryGroceryBuild,
                 stepBuilder: _tab == _ShowcaseTab.customSteps
                     ? buildCustomStepCard
                     : null,
                 sheetFooterBuilder: (context, state, collapse) {
                   if (state.status != AgentRunStatus.completed) return null;
-                  return SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: collapse,
-                      icon: const Icon(Icons.check_circle_outline, size: 18),
-                      label: const Text('View Best Match · ₹5,420'),
+                  return ListenableBuilder(
+                    listenable: _cart,
+                    builder: (context, _) => SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          collapse();
+                          _openCart();
+                        },
+                        icon: const Icon(
+                          Icons.shopping_basket_outlined,
+                          size: 18,
+                        ),
+                        label: Text(
+                          'View cart · ${formatInr(_cart.totalInr)}',
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -173,11 +272,13 @@ final class _AgentSurfaceShowcaseAppState
         darkMode: _darkMode,
         largeFontScale: _largeFontScale,
         controller: _controller,
+        cart: _cart,
         simulator: _simulator,
         onTabChanged: (t) => setState(() => _tab = t),
         onToggleTheme: () => setState(() => _darkMode = !_darkMode),
         onToggleLargeFont: () =>
             setState(() => _largeFontScale = !_largeFontScale),
+        onOpenCart: _openCart,
       ),
     );
   }
@@ -238,8 +339,6 @@ ThemeData _buildThemeData({required Brightness brightness}) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       toolbarHeight: 64,
-      leadingWidth: 64,
-      titleSpacing: 2,
       iconTheme: IconThemeData(color: scheme.onSurface, size: 20),
       titleTextStyle: textTheme.titleLarge?.copyWith(
         fontSize: 20,
@@ -279,27 +378,21 @@ ThemeData _buildThemeData({required Brightness brightness}) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surfaceContainerHigh,
-      contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      contentPadding: const EdgeInsets.all(16),
       border: inputBorder,
       enabledBorder: inputBorder,
       focusedBorder: inputBorder.copyWith(
         borderSide: BorderSide(color: scheme.secondary, width: 1.4),
       ),
       labelStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-      floatingLabelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: scheme.secondary,
-      ),
       hintStyle: TextStyle(
         fontSize: 13,
         color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
       ),
-      helperStyle: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(46),
+        minimumSize: const Size.fromHeight(44),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(
@@ -311,7 +404,7 @@ ThemeData _buildThemeData({required Brightness brightness}) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(46),
+        minimumSize: const Size.fromHeight(44),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         foregroundColor: scheme.onSurface,
         side: BorderSide(color: scheme.outlineVariant),
@@ -320,15 +413,6 @@ ThemeData _buildThemeData({required Brightness brightness}) {
           fontSize: 13,
           fontWeight: FontWeight.w600,
           letterSpacing: 0,
-        ),
-      ),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: scheme.onSurface,
-        textStyle: const TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
         ),
       ),
     ),
@@ -358,13 +442,7 @@ const ColorScheme _darkScheme = ColorScheme.dark(
   outline: Color(0xFF2A2A33),
   outlineVariant: _darkBorder,
   error: Color(0xFFF87171),
-  onError: Color(0xFF1A0505),
-  primaryContainer: Color(0xFF1C2530),
-  onPrimaryContainer: Color(0xFFBFDBFE),
-  secondaryContainer: Color(0xFF16283D),
-  onSecondaryContainer: Color(0xFFBFDBFE),
-  tertiaryContainer: Color(0xFF10281F),
-  onTertiaryContainer: Color(0xFFA7F3D0),
+  onError: Color(0xFF1F0606),
 );
 
 const ColorScheme _lightScheme = ColorScheme.light(
@@ -377,21 +455,15 @@ const ColorScheme _lightScheme = ColorScheme.light(
   surface: _lightCard,
   onSurface: _lightInk,
   onSurfaceVariant: _lightMuted,
-  surfaceContainerLowest: Color(0xFFFFFFFF),
-  surfaceContainerLow: _lightCanvas,
+  surfaceContainerLowest: _lightCanvas,
+  surfaceContainerLow: Color(0xFFF4F4F5),
   surfaceContainer: _lightCard,
   surfaceContainerHigh: _lightRaised,
-  surfaceContainerHighest: Color(0xFFEFEFF1),
+  surfaceContainerHighest: Color(0xFFE4E4E7),
   outline: Color(0xFFD4D4D8),
   outlineVariant: _lightBorder,
   error: Color(0xFFDC2626),
   onError: Color(0xFFFFFFFF),
-  primaryContainer: Color(0xFFEFF6FF),
-  onPrimaryContainer: Color(0xFF1D4ED8),
-  secondaryContainer: Color(0xFFEFF6FF),
-  onSecondaryContainer: Color(0xFF1D4ED8),
-  tertiaryContainer: Color(0xFFECFDF5),
-  onTertiaryContainer: Color(0xFF047857),
 );
 
 final class _ShowcaseShell extends StatelessWidget {
@@ -400,24 +472,27 @@ final class _ShowcaseShell extends StatelessWidget {
     required this.darkMode,
     required this.largeFontScale,
     required this.controller,
+    required this.cart,
     required this.simulator,
     required this.onTabChanged,
     required this.onToggleTheme,
     required this.onToggleLargeFont,
+    required this.onOpenCart,
   });
 
   final _ShowcaseTab tab;
   final bool darkMode;
   final bool largeFontScale;
   final AgentRunController controller;
-  final FlightAgentSimulator simulator;
+  final BasketCart cart;
+  final GroceryAgentSimulator simulator;
   final ValueChanged<_ShowcaseTab> onTabChanged;
   final VoidCallback onToggleTheme;
   final VoidCallback onToggleLargeFont;
+  final VoidCallback onOpenCart;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final title = switch (tab) {
       _ShowcaseTab.presets => 'Presets',
       _ShowcaseTab.customSteps => 'Custom steps',
@@ -427,32 +502,32 @@ final class _ShowcaseShell extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.only(left: 20),
-            child: SizedBox(width: 32, height: 32, child: _BrandMark()),
-          ),
-        ),
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(title),
         actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: _ThemeToggle(darkMode: darkMode, onTap: onToggleTheme),
+          _CartBadgeButton(cart: cart, onPressed: onOpenCart),
+          IconButton(
+            tooltip: 'Toggle Light / Dark',
+            onPressed: onToggleTheme,
+            icon: Icon(darkMode ? Icons.light_mode : Icons.dark_mode),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: switch (tab) {
-        _ShowcaseTab.presets || _ShowcaseTab.customSteps => _FlightBrowseTab(
+        _ShowcaseTab.presets || _ShowcaseTab.customSteps => _BasketShopTab(
+            cart: cart,
             isCustomSteps: tab == _ShowcaseTab.customSteps,
-            onRunSearch: simulator.runFlightSearch,
-            onRunFailure: () => simulator.runFlightSearch(simulateError: true),
+            onBuildCart: simulator.runGroceryBuild,
+            onSimulateFailure: () =>
+                simulator.runGroceryBuild(simulateError: true),
           ),
         _ShowcaseTab.headless => CreativeHeadlessView(
             controller: controller,
-            onRunSearch: simulator.runFlightSearch,
-            onRetry: simulator.retryFlightSearch,
-            onRunError: () => simulator.runFlightSearch(simulateError: true),
+            cart: cart,
+            onRunBuild: simulator.runGroceryBuild,
+            onRetry: simulator.retryGroceryBuild,
+            onRunError: () => simulator.runGroceryBuild(simulateError: true),
+            onOpenCart: onOpenCart,
           ),
         _ShowcaseTab.stressTest => StressTestView(
             controller: controller,
@@ -463,488 +538,294 @@ final class _ShowcaseShell extends StatelessWidget {
             onRunCancelRestart: simulator.runLongHeadlineAndCancelRestart,
           ),
       },
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: cs.outlineVariant)),
-        ),
-        child: NavigationBar(
-          selectedIndex: tab.index,
-          onDestinationSelected: (i) => onTabChanged(_ShowcaseTab.values[i]),
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.flight_takeoff_outlined),
-              selectedIcon: Icon(Icons.flight_takeoff),
-              label: 'Presets',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.tune_outlined),
-              selectedIcon: Icon(Icons.tune),
-              label: 'Custom steps',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.auto_awesome_outlined),
-              selectedIcon: Icon(Icons.auto_awesome),
-              label: 'Headless',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.speed_outlined),
-              selectedIcon: Icon(Icons.speed),
-              label: 'Stress test',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-final class _BrandMark extends StatelessWidget {
-  const _BrandMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[cs.secondary, cs.tertiary],
-        ),
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: cs.secondary.withValues(alpha: 0.28),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab.index,
+        onDestinationSelected: (i) => onTabChanged(_ShowcaseTab.values[i]),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront),
+            label: 'Presets',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.auto_fix_high_outlined),
+            selectedIcon: Icon(Icons.auto_fix_high),
+            label: 'Custom steps',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.layers_outlined),
+            selectedIcon: Icon(Icons.layers),
+            label: 'Headless',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.speed_outlined),
+            selectedIcon: Icon(Icons.speed),
+            label: 'Stress test',
           ),
         ],
       ),
-      child: Icon(
-        Icons.near_me_rounded,
-        size: 17,
-        color: isDark ? const Color(0xFF06121F) : Colors.white,
-      ),
     );
   }
 }
 
-final class _ThemeToggle extends StatelessWidget {
-  const _ThemeToggle({required this.darkMode, required this.onTap});
-
-  final bool darkMode;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: 'Switch theme',
-      child: Material(
-        color: cs.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: cs.outlineVariant),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Icon(
-              darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              size: 17,
-              color: cs.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-final class _FlightOffer {
-  const _FlightOffer({
-    required this.airline,
-    required this.code,
-    required this.fromCode,
-    required this.fromCity,
-    required this.fromTerminal,
-    required this.toCode,
-    required this.toCity,
-    required this.toTerminal,
-    required this.depart,
-    required this.arrive,
-    required this.duration,
-    required this.price,
-    required this.onTime,
-    this.badge,
+final class _CartBadgeButton extends StatelessWidget {
+  const _CartBadgeButton({
+    required this.cart,
+    required this.onPressed,
   });
 
-  final String airline;
-  final String code;
-  final String fromCode;
-  final String fromCity;
-  final String fromTerminal;
-  final String toCode;
-  final String toCity;
-  final String toTerminal;
-  final String depart;
-  final String arrive;
-  final String duration;
-  final int price;
-  final int onTime;
-  final String? badge;
-
-  String get monogram => code.split('-').first;
-}
-
-const List<_FlightOffer> _offers = <_FlightOffer>[
-  _FlightOffer(
-    airline: 'IndiGo',
-    code: '6E-2134',
-    fromCode: 'BLR',
-    fromCity: 'Bengaluru',
-    fromTerminal: 'T1',
-    toCode: 'DEL',
-    toCity: 'New Delhi',
-    toTerminal: 'T3',
-    depart: '07:15',
-    arrive: '10:00',
-    duration: '2h 45m',
-    price: 5420,
-    onTime: 94,
-    badge: 'Best value',
-  ),
-  _FlightOffer(
-    airline: 'Akasa Air',
-    code: 'QP-1352',
-    fromCode: 'BLR',
-    fromCity: 'Bengaluru',
-    fromTerminal: 'T1',
-    toCode: 'DEL',
-    toCity: 'New Delhi',
-    toTerminal: 'T2',
-    depart: '08:10',
-    arrive: '11:00',
-    duration: '2h 50m',
-    price: 5890,
-    onTime: 88,
-  ),
-  _FlightOffer(
-    airline: 'Air India',
-    code: 'AI-506',
-    fromCode: 'BLR',
-    fromCity: 'Bengaluru',
-    fromTerminal: 'T2',
-    toCode: 'DEL',
-    toCity: 'New Delhi',
-    toTerminal: 'T3',
-    depart: '09:30',
-    arrive: '12:15',
-    duration: '2h 45m',
-    price: 6300,
-    onTime: 91,
-  ),
-];
-
-const List<String> _filters = <String>[
-  'Non-stop',
-  'Morning',
-  'Refundable',
-  'Under ₹6,500',
-];
-
-final class _FlightBrowseTab extends StatefulWidget {
-  const _FlightBrowseTab({
-    required this.isCustomSteps,
-    required this.onRunSearch,
-    required this.onRunFailure,
-  });
-
-  final bool isCustomSteps;
-  final VoidCallback onRunSearch;
-  final VoidCallback onRunFailure;
-
-  @override
-  State<_FlightBrowseTab> createState() => _FlightBrowseTabState();
-}
-
-final class _FlightBrowseTabState extends State<_FlightBrowseTab> {
-  final Set<String> _selectedFilters = <String>{'Non-stop'};
+  final BasketCart cart;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 150),
-      children: <Widget>[
-        const _RouteHero(),
-        const SizedBox(height: 18),
-        SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _filters.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final label = _filters[index];
-              return _FilterPill(
-                label: label,
-                selected: _selectedFilters.contains(label),
-                onTap: () {
-                  setState(() {
-                    if (!_selectedFilters.remove(label)) {
-                      _selectedFilters.add(label);
-                    }
-                  });
-                },
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 18),
-        _AgentActionBar(
-          agentName: widget.isCustomSteps
-              ? 'Airline fare assistant'
-              : 'Flight agent',
-          onRunSearch: widget.onRunSearch,
-          onRunFailure: widget.onRunFailure,
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: <Widget>[
-            Text(
-              'Best fares',
-              style: textTheme.titleMedium?.copyWith(fontSize: 15),
-            ),
-            const Spacer(),
-            Text(
-              '3 of 9',
-              style: textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        for (final offer in _offers)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _FlightCard(
-              key: ValueKey<String>('flight-${offer.code}'),
-              offer: offer,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-final class _RouteHero extends StatelessWidget {
-  const _RouteHero();
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? <Color>[const Color(0xFF15151B), const Color(0xFF0D0D12)]
-              : <Color>[const Color(0xFFFFFFFF), const Color(0xFFF1F5F9)],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return ListenableBuilder(
+      listenable: cart,
+      builder: (context, _) {
+        final count = cart.totalQuantity;
+        return IconButton(
+          key: const ValueKey<String>('cart_badge_button'),
+          tooltip: 'Cart',
+          onPressed: onPressed,
+          icon: Stack(
+            clipBehavior: Clip.none,
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  'ONE WAY · ECONOMY',
-                  style: TextStyle(
-                    fontSize: 10,
-                    height: 1.3,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.1,
-                    color: cs.onSurfaceVariant,
+              const Icon(Icons.shopping_basket_outlined),
+              if (count > 0)
+                Positioned(
+                  right: -8,
+                  top: -6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.secondary,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$count',
+                      key: const ValueKey<String>('cart_badge_count'),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSecondary,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 12,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Thu, 24 Dec',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Expanded(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'BLR',
-                      style: TextStyle(
-                        fontSize: 30,
-                        height: 1,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1.2,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'Bengaluru',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: Column(
-                  children: <Widget>[
-                    const _RouteLine(),
-                    const SizedBox(height: 6),
-                    Text(
-                      '2h 45m',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: cs.onSurfaceVariant,
-                        fontFeatures: const <FontFeature>[
-                          FontFeature.tabularFigures(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    Text(
-                      'DEL',
-                      style: TextStyle(
-                        fontSize: 30,
-                        height: 1,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1.2,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'New Delhi',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Thu, 24 Dec · 1 Adult · Non-stop',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: cs.onSurfaceVariant,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-final class _RouteLine extends StatelessWidget {
-  const _RouteLine();
+final class _BasketShopTab extends StatefulWidget {
+  const _BasketShopTab({
+    required this.cart,
+    required this.isCustomSteps,
+    required this.onBuildCart,
+    required this.onSimulateFailure,
+  });
+
+  final BasketCart cart;
+  final bool isCustomSteps;
+  final VoidCallback onBuildCart;
+  final VoidCallback onSimulateFailure;
+
+  @override
+  State<_BasketShopTab> createState() => _BasketShopTabState();
+}
+
+final class _BasketShopTabState extends State<_BasketShopTab> {
+  GroceryAisle? _selectedAisle;
+
+  List<GroceryProduct> get _visibleProducts {
+    if (_selectedAisle == null) return BasketCatalog.all;
+    return BasketCatalog.all
+        .where((p) => p.aisle == _selectedAisle)
+        .toList(growable: false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final dot = Container(
-      width: 4,
-      height: 4,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-      ),
-    );
-    return Row(
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final width = MediaQuery.sizeOf(context).width;
+    final stackedActions = textScale > 1.2 || width < 340;
+    final products = _visibleProducts;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 140),
       children: <Widget>[
-        dot,
-        Expanded(child: Container(height: 1, color: cs.outlineVariant)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: RotatedBox(
-            quarterTurns: 1,
-            child: Icon(
-              Icons.flight,
-              size: 12,
-              color: cs.onSurfaceVariant,
-            ),
+        // Request card for "Paneer butter masala for 4".
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                widget.isCustomSteps
+                    ? 'BASKET · CUSTOM STEP CARDS'
+                    : 'BASKET GROCERIES',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.0,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Paneer butter masala for 4',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Keep browsing products while the assistant adds ingredients to your cart.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: 14),
+              if (stackedActions) ...<Widget>[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: widget.onBuildCart,
+                    child: const Text('Build cart'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: widget.onSimulateFailure,
+                    child: const Text('Simulate failure'),
+                  ),
+                ),
+              ] else
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: widget.onBuildCart,
+                        child: const Text('Build cart'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: widget.onSimulateFailure,
+                        child: const Text('Simulate failure'),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
         ),
-        Expanded(child: Container(height: 1, color: cs.outlineVariant)),
-        dot,
+        const SizedBox(height: 16),
+
+        // Aisle filter pills.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: <Widget>[
+              _AisleFilterChip(
+                label: 'All',
+                selected: _selectedAisle == null,
+                onTap: () => setState(() => _selectedAisle = null),
+              ),
+              for (final aisle in GroceryAisle.values) ...<Widget>[
+                const SizedBox(width: 8),
+                _AisleFilterChip(
+                  label: aisle.label,
+                  selected: _selectedAisle == aisle,
+                  onTap: () => setState(() => _selectedAisle = aisle),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Product grid.
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final twoColumns = constraints.maxWidth >= 320 && textScale <= 1.25;
+            if (!twoColumns) {
+              return Column(
+                children: <Widget>[
+                  for (final product in products)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _ProductTile(
+                        product: product,
+                        cart: widget.cart,
+                      ),
+                    ),
+                ],
+              );
+            }
+
+            final rows = <Widget>[];
+            for (var i = 0; i < products.length; i += 2) {
+              final first = products[i];
+              final second = i + 1 < products.length ? products[i + 1] : null;
+              rows.add(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Expanded(
+                          child: _ProductTile(
+                            product: first,
+                            cart: widget.cart,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: second == null
+                              ? const SizedBox.shrink()
+                              : _ProductTile(
+                                  product: second,
+                                  cart: widget.cart,
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+            return Column(children: rows);
+          },
+        ),
       ],
     );
   }
 }
 
-final class _FilterPill extends StatelessWidget {
-  const _FilterPill({
+final class _AisleFilterChip extends StatelessWidget {
+  const _AisleFilterChip({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -957,31 +838,23 @@ final class _FilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final background = selected ? cs.onSurface : cs.surface;
-    final foreground = selected ? cs.surface : cs.onSurfaceVariant;
-    final border = selected ? cs.onSurface : cs.outlineVariant;
-
     return Material(
-      color: background,
+      color: selected ? cs.primary : cs.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: border),
+        side: BorderSide(color: selected ? cs.primary : cs.outlineVariant),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.1,
-              color: foreground,
-              fontFeatures: const <FontFeature>[
-                FontFeature.tabularFigures(),
-              ],
+              color: selected ? cs.onPrimary : cs.onSurface,
             ),
           ),
         ),
@@ -990,831 +863,210 @@ final class _FilterPill extends StatelessWidget {
   }
 }
 
-final class _AgentActionBar extends StatelessWidget {
-  const _AgentActionBar({
-    required this.agentName,
-    required this.onRunSearch,
-    required this.onRunFailure,
+final class _ProductTile extends StatelessWidget {
+  const _ProductTile({
+    required this.product,
+    required this.cart,
   });
 
-  final String agentName;
-  final VoidCallback onRunSearch;
-  final VoidCallback onRunFailure;
+  final GroceryProduct product;
+  final BasketCart cart;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.2;
-
-    final primary = FilledButton(
-      onPressed: onRunSearch,
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-      ),
-      child: const _ActionLabel(
-        icon: Icons.search_rounded,
-        label: 'Find Best Flight',
-      ),
-    );
-    final secondary = OutlinedButton(
-      onPressed: onRunFailure,
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-      ),
-      child: const _ActionLabel(
-        icon: Icons.warning_amber_rounded,
-        label: 'Error Demo',
-      ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: cs.secondary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.auto_awesome,
-                  size: 17,
-                  color: cs.secondary,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      agentName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.1,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Fares, baggage, punctuality',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return ListenableBuilder(
+      listenable: cart,
+      builder: (context, _) {
+        final qty = cart.quantityOf(product.id);
+        return Material(
+          color: cs.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: cs.outlineVariant),
           ),
-          const SizedBox(height: 14),
-          if (stacked) ...<Widget>[
-            SizedBox(width: double.infinity, child: primary),
-            const SizedBox(height: 8),
-            SizedBox(width: double.infinity, child: secondary),
-          ] else
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(flex: 3, child: primary),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 2, child: secondary),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-final class _ActionLabel extends StatelessWidget {
-  const _ActionLabel({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Icon(icon, size: 17),
-        const SizedBox(width: 7),
-        Flexible(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-final class _FlightCard extends StatelessWidget {
-  const _FlightCard({super.key, required this.offer});
-
-  final _FlightOffer offer;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final airlineColor = _airlineColor(offer.code, cs);
-
-    return Material(
-      color: cs.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => _FlightDetailScreen(offer: offer),
-            ),
-          );
-        },
-        child: Ink(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: cs.outlineVariant),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  _AirlineBadge(
-                    monogram: offer.monogram,
-                    color: airlineColor,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _ProductDetailScreen(
+                    product: product,
+                    cart: cart,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          offer.airline,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${offer.code} · ${offer.fromTerminal} to '
-                          '${offer.toTerminal}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        _inr(offer.price),
-                        style: TextStyle(
-                          fontSize: 18,
-                          height: 1.1,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.4,
-                          color: cs.onSurface,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'per adult',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                ),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        offer.depart,
+                        product.aisle.label.toUpperCase(),
                         style: TextStyle(
-                          fontSize: 16,
-                          height: 1,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          color: cs.onSurface,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${offer.fromCode} · ${offer.fromTerminal}',
-                        style: TextStyle(
-                          fontSize: 10.5,
+                          letterSpacing: 0.7,
                           color: cs.onSurfaceVariant,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Column(
-                        children: <Widget>[
-                          Text(
-                            offer.duration,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: cs.onSurfaceVariant,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const _RouteLine(),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        offer.arrive,
-                        style: TextStyle(
-                          fontSize: 16,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          color: cs.onSurface,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${offer.toCode} · ${offer.toTerminal}',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: cs.onSurfaceVariant,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  const _Tag('Non-stop'),
-                  _Tag('${offer.onTime}% on-time', tone: cs.tertiary),
-                  if (offer.badge != null) _Tag(offer.badge!, tone: cs.tertiary),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-final class _AirlineBadge extends StatelessWidget {
-  const _AirlineBadge({required this.monogram, required this.color});
-
-  final String monogram;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 38,
-      height: 38,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-      ),
-      child: Text(
-        monogram,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.2,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
-final class _Tag extends StatelessWidget {
-  const _Tag(this.label, {this.tone});
-
-  final String label;
-  final Color? tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final color = tone ?? cs.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.1,
-          color: color,
-          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-  }
-}
-
-/// Pushed secondary route where `AssistantPill` persists across navigation
-/// and stays above the keyboard when typing.
-final class _FlightDetailScreen extends StatelessWidget {
-  const _FlightDetailScreen({required this.offer});
-
-  final _FlightOffer offer;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              '${offer.airline} ${offer.code}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.2,
-                color: cs.onSurface,
-              ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              'Thu, 24 Dec · Economy',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w400,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 170),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _DetailHero(offer: offer),
-            const SizedBox(height: 20),
-            const _SectionLabel('ITINERARY'),
-            const SizedBox(height: 8),
-            _ItineraryCard(offer: offer),
-            const SizedBox(height: 20),
-            const _SectionLabel('FARE AND BAGGAGE'),
-            const SizedBox(height: 8),
-            const Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                _InfoChip(
-                  icon: Icons.backpack_outlined,
-                  label: 'Cabin bag 7 kg',
-                ),
-                _InfoChip(icon: Icons.luggage_outlined, label: 'Check-in 15 kg'),
-                _InfoChip(icon: Icons.replay_rounded, label: 'Refundable'),
-                _InfoChip(
-                  icon: Icons.airline_seat_recline_normal_rounded,
-                  label: 'Seat selection',
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _FareSummaryCard(offer: offer),
-            const SizedBox(height: 20),
-            const _SectionLabel('PASSENGER NOTE'),
-            const SizedBox(height: 8),
-            const TextField(
-              minLines: 2,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                labelText: 'Passenger note or seat preference',
-                hintText: 'e.g. Window seat near front, vegan meal',
-                helperText: 'The flight agent keeps this note with the itinerary.',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-final class _DetailHero extends StatelessWidget {
-  const _DetailHero({required this.offer});
-
-  final _FlightOffer offer;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? <Color>[const Color(0xFF15151B), const Color(0xFF0D0D12)]
-              : <Color>[const Color(0xFFFFFFFF), const Color(0xFFF1F5F9)],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: <Widget>[
-              _Tag('${offer.onTime}% on-time', tone: cs.tertiary),
-              _Tag(offer.badge ?? 'Non-stop'),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Flexible(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        offer.depart,
-                        style: TextStyle(
-                          fontSize: 24,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.6,
-                          color: cs.onSurface,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      offer.fromCode,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.8,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Column(
-                    children: <Widget>[
-                      Text(
-                        offer.duration,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: cs.onSurfaceVariant,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
                         ),
                       ),
                       const SizedBox(height: 5),
-                      const _RouteLine(),
-                    ],
-                  ),
-                ),
-              ),
-              Flexible(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        offer.arrive,
+                      Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 24,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.6,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
                           color: cs.onSurface,
-                          fontFeatures: const <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      offer.toCode,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.8,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            '${offer.fromCity} to ${offer.toCity} · Thu, 24 Dec',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: cs.onSurfaceVariant,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-final class _ItineraryCard extends StatelessWidget {
-  const _ItineraryCard({required this.offer});
-
-  final _FlightOffer offer;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            SizedBox(
-              width: 10,
-              child: Column(
-                children: <Widget>[
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cs.secondary,
-                    ),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Container(width: 1.5, color: cs.outlineVariant),
-                    ),
-                  ),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cs.tertiary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _ItineraryStop(
-                    time: offer.depart,
-                    title: 'Kempegowda International',
-                    subtitle: '${offer.fromCity} · ${offer.fromTerminal}',
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.flight_takeoff_rounded,
-                          size: 13,
+                      const SizedBox(height: 2),
+                      Text(
+                        product.unit,
+                        style: TextStyle(
+                          fontSize: 11.5,
                           color: cs.onSurfaceVariant,
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${offer.duration} · Non-stop',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          formatInr(product.priceInr),
                           style: TextStyle(
-                            fontSize: 11,
-                            color: cs.onSurfaceVariant,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: product.inStock
+                                ? cs.onSurface
+                                : cs.onSurfaceVariant,
                             fontFeatures: const <FontFeature>[
                               FontFeature.tabularFigures(),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  _ItineraryStop(
-                    time: offer.arrive,
-                    title: 'Indira Gandhi International',
-                    subtitle: '${offer.toCity} · ${offer.toTerminal}',
+                      ),
+                      if (!product.inStock)
+                        Text(
+                          'Out of stock',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: cs.error,
+                          ),
+                        )
+                      else if (qty == 0)
+                        _SmallAddButton(
+                          productId: product.id,
+                          onTap: () => cart.addManual(product),
+                        )
+                      else
+                        _QuantityChip(
+                          quantity: qty,
+                          onDecrement: () => cart.decrement(product.id),
+                          onIncrement: () => cart.addManual(product),
+                        ),
+                    ],
                   ),
                 ],
               ),
             ),
-          ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+final class _SmallAddButton extends StatelessWidget {
+  const _SmallAddButton({
+    required this.productId,
+    required this.onTap,
+  });
+
+  final String productId;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: InkWell(
+        key: ValueKey<String>('add_$productId'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            'Add',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: cs.onSurface,
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-final class _ItineraryStop extends StatelessWidget {
-  const _ItineraryStop({
-    required this.time,
-    required this.title,
-    required this.subtitle,
+final class _QuantityChip extends StatelessWidget {
+  const _QuantityChip({
+    required this.quantity,
+    required this.onDecrement,
+    required this.onIncrement,
   });
 
-  final String time;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        SizedBox(
-          width: 52,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              time,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: cs.onSurface,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-final class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
+  final int quantity;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: cs.surface,
+        color: cs.primary,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 14, color: cs.onSurfaceVariant),
-          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: onDecrement,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+              child: Icon(Icons.remove, size: 13, color: cs.onPrimary),
+            ),
+          ),
           Text(
-            label,
+            '$quantity',
             style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: cs.onSurface,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: cs.onPrimary,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
+          ),
+          GestureDetector(
+            onTap: onIncrement,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+              child: Icon(Icons.add, size: 13, color: cs.onPrimary),
             ),
           ),
         ],
@@ -1823,161 +1075,322 @@ final class _InfoChip extends StatelessWidget {
   }
 }
 
-final class _FareSummaryCard extends StatelessWidget {
-  const _FareSummaryCard({required this.offer});
+/// Pushed secondary route where `AssistantPill` stays mounted while the user
+/// browses product details.
+final class _ProductDetailScreen extends StatelessWidget {
+  const _ProductDetailScreen({
+    required this.product,
+    required this.cart,
+  });
 
-  final _FlightOffer offer;
+  final GroceryProduct product;
+  final BasketCart cart;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final baseFare = offer.price - 570;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
+    return Scaffold(
+      appBar: AppBar(title: Text(product.name)),
+      body: ListenableBuilder(
+        listenable: cart,
+        builder: (context, _) {
+          final qty = cart.quantityOf(product.id);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
             children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Fare summary',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurface,
-                  ),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${product.aisle.label.toUpperCase()} · ${product.unit}',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            product.name,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        Text(
+                          formatInr(product.priceInr),
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      product.description,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.45,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (!product.inStock)
+                      Text(
+                        'Currently out of stock',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: cs.error,
+                        ),
+                      )
+                    else if (qty == 0)
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () => cart.addManual(product),
+                          child: Text(
+                            'Add to cart · ${formatInr(product.priceInr)}',
+                          ),
+                        ),
+                      )
+                    else
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            'In cart: $qty',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          const Spacer(),
+                          _QuantityChip(
+                            quantity: qty,
+                            onDecrement: () => cart.decrement(product.id),
+                            onIncrement: () => cart.addManual(product),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '1 adult',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: cs.onSurfaceVariant,
+              const SizedBox(height: 16),
+              const TextField(
+                decoration: InputDecoration(
+                  labelText: 'Delivery note for this item',
+                  hintText: 'e.g. Prefer firm pack or ripe tomatoes',
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 12),
-          _FareRow(label: 'Base fare', value: _inr(baseFare)),
-          const SizedBox(height: 8),
-          _FareRow(label: 'Taxes and fees', value: _inr(570)),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          );
+        },
+      ),
+    );
+  }
+}
+
+final class _CartScreen extends StatelessWidget {
+  const _CartScreen({required this.cart});
+
+  final BasketCart cart;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cart')),
+      body: ListenableBuilder(
+        listenable: cart,
+        builder: (context, _) {
+          final lines = cart.lines;
+          if (lines.isEmpty) {
+            return Center(
+              child: Text(
+                'Your Basket cart is empty.',
+                style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+              ),
+            );
+          }
+
+          return Column(
             children: <Widget>[
-              Text(
-                'Total',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurface,
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  itemCount: lines.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final line = lines[index];
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: line.isSubstituted
+                              ? cs.secondary.withValues(alpha: 0.45)
+                              : cs.outlineVariant,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      '${line.product.name} · ${line.product.unit}',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: cs.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '${formatInr(line.product.priceInr)} × ${line.quantity}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurfaceVariant,
+                                        fontFeatures: const <FontFeature>[
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                formatInr(line.lineTotalInr),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurface,
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (line.isSubstituted) ...<Widget>[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.secondary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Substituted for ${line.substitutedFrom}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.secondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            children: <Widget>[
+                              Text(
+                                line.hasAgentItems && line.manualQuantity > 0
+                                    ? 'Added by you and Basket assistant'
+                                    : line.hasAgentItems
+                                        ? 'Added by Basket assistant'
+                                        : 'Added by you',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                              const Spacer(),
+                              _QuantityChip(
+                                quantity: line.quantity,
+                                onDecrement: () =>
+                                    cart.decrement(line.product.id),
+                                onIncrement: () =>
+                                    cart.addManual(line.product),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
-              const Spacer(),
-              Text(
-                _inr(offer.price),
-                style: TextStyle(
-                  fontSize: 18,
-                  height: 1.1,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                  color: cs.onSurface,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
+              Container(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  18 + MediaQuery.paddingOf(context).bottom,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  border: Border(top: BorderSide(color: cs.outlineVariant)),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            '${cart.totalQuantity} ${cart.totalQuantity == 1 ? 'item' : 'items'}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            'Total · ${formatInr(cart.totalInr)}',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurface,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
-}
-
-final class _FareRow extends StatelessWidget {
-  const _FareRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: cs.onSurface,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-final class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Text(
-      label,
-      style: TextStyle(
-        fontSize: 10,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.1,
-        color: cs.onSurfaceVariant,
-      ),
-    );
-  }
-}
-
-Color _airlineColor(String code, ColorScheme cs) {
-  if (code.startsWith('6E')) return cs.secondary;
-  if (code.startsWith('QP')) {
-    return cs.brightness == Brightness.dark
-        ? const Color(0xFFFB923C)
-        : const Color(0xFFC2410C);
-  }
-  if (code.startsWith('AI')) return cs.error;
-  return cs.onSurfaceVariant;
-}
-
-String _inr(int value) {
-  final digits = value.toString();
-  if (digits.length <= 3) return '₹$digits';
-  final lastThree = digits.substring(digits.length - 3);
-  final head = digits.substring(0, digits.length - 3);
-  final buffer = StringBuffer();
-  for (var i = 0; i < head.length; i++) {
-    if (i > 0 && (head.length - i) % 2 == 0) buffer.write(',');
-    buffer.write(head[i]);
-  }
-  return '₹$buffer,$lastThree';
 }
