@@ -53,7 +53,8 @@ final class AgentRunState {
   /// Optional terminal error when [status] is [AgentRunStatus.failed].
   final Object? error;
 
-  /// Increments only when steps are added, removed, reordered, or reset.
+  /// Increments when a run starts or resets, when a step is added, or when a
+  /// step is replaced with a different runtime type.
   final int structureVersion;
 
   /// Increments when [status], [activeHeadline], [startedAt], [endedAt], or

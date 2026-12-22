@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:agent_surface/core.dart';
 
-/// Custom domain [AgentStep] subclass demonstrating Layer 0 extensibility.
+/// Custom domain [AgentStep] subclass demonstrating core extensibility.
 ///
-/// Works seamlessly in both Layer 1 (`AgentStepView<FlightMatchStep>.builder`)
-/// and Layer 2 (`AgentStepTimeline(stepBuilder: ...)`).
+/// Works in both headless builders and preset timelines.
 final class FlightMatchStep extends AgentStep {
   const FlightMatchStep({
     required super.id,
@@ -111,7 +110,7 @@ final class FlightAgentSimulator {
 
     if (simulateError) {
       controller.failRun(
-        'Air India GDS timed out after 3 retries. You can retry or view IndiGo & Akasa results.',
+        'Air India GDS timed out after 3 retries. You can retry or view IndiGo and Akasa results.',
         code: 'UPSTREAM_TIMEOUT',
         runId: runId,
       );
@@ -158,14 +157,13 @@ final class FlightAgentSimulator {
     );
   }
 
-  /// High-frequency 600-token stream (~120Hz) to visually prove 0 timeline
-  /// rebuilds during intense LLM streaming.
+  /// Streams 600 reasoning tokens to exercise timeline rebuild counts.
   Future<void> runTokenStorm() async {
     final runId = controller.startRun(
-      headline: 'Streaming 600 tokens at ~120Hz…',
+      headline: 'Streaming 600 tokens…',
     );
     final rId = controller.startReasoning(
-      summary: 'High-speed reasoning storm',
+      summary: 'Reasoning stream',
       runId: runId,
     );
     const words = <String>[
@@ -188,24 +186,24 @@ final class FlightAgentSimulator {
     }
     controller.finishReasoning(id: rId, runId: runId);
     controller.completeRun(
-      headline: 'Streamed 600 tokens · 0 timeline jank',
+      headline: 'Streamed 600 tokens',
       runId: runId,
     );
   }
 
-  /// Fires 8 concurrent tools + 2 reasoning steps to test scrolling, smart
-  /// parallel headlines, and progress updates.
+  /// Fires 8 concurrent tools to test scrolling, parallel headlines, and
+  /// progress updates.
   Future<void> runParallelBurst() async {
     final runId = controller.startRun();
     final tools = <(String, String, int)>[
       ('search_indigo', 'Scanning IndiGo direct fares…', 180),
       ('search_air_india', 'Scanning Air India direct fares…', 240),
       ('search_akasa', 'Scanning Akasa Air promo fares…', 210),
-      ('check_coupons', 'Testing 14 bank & UPI coupons…', 270),
-      ('check_baggage', 'Comparing cabin + check-in limits…', 200),
+      ('check_coupons', 'Testing 14 bank and UPI coupons…', 270),
+      ('check_baggage', 'Comparing cabin and check-in limits…', 200),
       ('check_ontime', 'Pulling 30-day DGCA punctuality…', 290),
       ('check_seats', 'Inspecting window seat availability…', 230),
-      ('check_refund', 'Checking zero-fee cancellation…', 260),
+      ('check_refund', 'Checking free cancellation…', 260),
     ];
 
     await Future.wait<void>(
@@ -221,16 +219,16 @@ final class FlightAgentSimulator {
     );
     if (!_isActive(runId)) return;
     controller.completeRun(
-      headline: '8 parallel checks finished cleanly',
+      headline: '8 parallel tools finished',
       runId: runId,
     );
   }
 
-  /// Stress tests ultra-long headlines and rapid cancel -> instant restart.
+  /// Tests an ultra-long headline followed by a cancel and restart.
   Future<void> runLongHeadlineAndCancelRestart() async {
     final run1 = controller.startRun(
       headline:
-          'Comparing 42 multi-carrier non-stop & flexible-cancellation morning itineraries from Kempegowda International (BLR) to Indira Gandhi International (DEL)…',
+          'Comparing 42 multi-carrier non-stop and flexible-cancellation morning itineraries from Kempegowda International (BLR) to Indira Gandhi International (DEL)…',
     );
     controller.startToolCall(
       name: 'search_indigo',
@@ -275,7 +273,7 @@ final class FlightAgentSimulator {
         },
       );
     } catch (_) {
-      // Captured cleanly by controller.trackTool -> ToolCallStep.failed.
+      // Captured by controller.trackTool as ToolCallStep.failed.
     }
   }
 

@@ -7,7 +7,7 @@ import 'agent_step.dart';
 /// Clock function returning the current timestamp (injectable for tests).
 typedef AgentClock = DateTime Function();
 
-/// Listener callback with zero Flutter dependency.
+/// Listener callback with no Flutter dependency.
 typedef AgentListener = void Function();
 
 /// Listener callback invoked when a specific [AgentStep] updates.
@@ -30,7 +30,7 @@ final class AgentRunInactiveException implements Exception {
   String toString() => 'AgentRunInactiveException: $message';
 }
 
-/// Progress & cooperative cancellation handle passed to
+/// Progress and cooperative cancellation handle passed to
 /// [AgentRunController.trackTool].
 final class ToolProgressReporter {
   ToolProgressReporter._({
@@ -78,7 +78,8 @@ final class AgentRunController {
 
   final AgentClock _clock;
 
-  /// Optional callback invoked when [cancelRun] cancels an active run
+  /// Optional callback invoked with the run ID when [cancelRun] cancels an
+  /// active run or when [startRun] supersedes an active run
   /// (ideal for triggering HTTP `CancelToken` / `AbortController` hooks).
   final void Function(String runId)? onCancel;
 
@@ -145,8 +146,8 @@ final class AgentRunController {
     _listeners.remove(listener);
   }
 
-  /// Notified only when steps are added, removed, replaced with a different
-  /// step type, or when the run is reset/restarted.
+  /// Notified when a run starts or resets, when a step is added, or when a
+  /// step is replaced with a different runtime type.
   void addStructureListener(AgentListener listener) {
     _assertNotDisposed();
     _structureListeners.add(listener);
@@ -190,7 +191,8 @@ final class AgentRunController {
   ///
   /// Pass an explicit [runId] to correlate with backend trace IDs
   /// (OpenTelemetry, Langfuse, etc.). If a previous run was still active,
-  /// [onCancel] is invoked with the superseded run's ID before starting.
+  /// [onCancel] is invoked with the superseded run's ID after the new run
+  /// starts.
   String startRun({String? runId, String? headline}) {
     _assertNotDisposed();
     final supersededRunId = _state.isRunning ? _state.runId : null;
@@ -248,7 +250,7 @@ final class AgentRunController {
 
   /// Marks the active run as completed.
   ///
-  /// Automatically finalizes all still-active steps (reasoning & tools as
+  /// Automatically finalizes all still-active steps (reasoning and tools as
   /// `done`, custom active steps via `markCancelled`) so no step timers or
   /// pulsing indicators remain stuck running after completion.
   void completeRun({String? headline, String? runId}) {
@@ -437,11 +439,14 @@ final class AgentRunController {
 
   /// Appends streaming text [delta] to a [ReasoningStep].
   ///
-  /// When [id] is omitted, targets the currently active reasoning step—or
-  /// starts one automatically if none is active.
+  /// When [id] is omitted, targets the currently active reasoning step. If no
+  /// reasoning step is active (or the controller is idle), a reasoning step is
+  /// started first.
   ///
-  /// Only notifies listeners subscribed to this step (and general listeners);
-  /// does NOT trigger timeline structure rebuilds or status rebuilds.
+  /// Appending to an existing reasoning step notifies only that step's
+  /// listeners and general listeners; it does not notify structure or status
+  /// listeners. Starting a reasoning step also notifies structure and status
+  /// listeners.
   void appendReasoning(String delta, {String? id, String? runId}) {
     if (_disposed || delta.isEmpty) return;
     if (_state.isIdle && runId == null) {
@@ -664,9 +669,9 @@ final class AgentRunController {
 
   /// Convenience helper that wraps an async [action] in a tracked [ToolCallStep].
   ///
-  /// Validates [runId] and run liveness BEFORE invoking [action]. Throws
-  /// [AgentRunInactiveException] if the controller is disposed or the target
-  /// run is not active, preventing untracked side effects.
+  /// Validates [runId] and that the target run is active before invoking
+  /// [action]. Throws [AgentRunInactiveException] if the controller is disposed
+  /// or the target run is not active, preventing untracked side effects.
   ///
   /// Automatically records timing, progress, completion, and errors, and safely
   /// ignores late updates if the run is cancelled while [action] is in flight.

@@ -4,8 +4,7 @@ import 'agent_step.dart';
 
 /// Typed event protocol accepted by `AgentRunController.bindEvents`.
 ///
-/// Custom backends can emit these directly in `v0.1.0`, and provider stream
-/// adapters (OpenAI, Anthropic, Gemini, AG-UI) will emit them in `v0.2.0`.
+/// Custom backends can emit these directly.
 @immutable
 sealed class AgentEvent {
   const AgentEvent();

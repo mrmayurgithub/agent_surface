@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core.dart';
 import 'agent_run_scope.dart';
 
-/// Builder signature for [AgentTimeline.builder].
+/// Builder function type for [AgentTimeline.builder].
 typedef AgentTimelineWidgetBuilder = Widget Function(
   BuildContext context,
   AgentRunState state,
@@ -12,10 +12,11 @@ typedef AgentTimelineWidgetBuilder = Widget Function(
 
 /// Headless builder for the ordered list of steps in an agent run.
 ///
-/// By default, subscribes only to structural changes (step added/removed/reset)
-/// so streaming tokens inside a single step do not rebuild the entire timeline.
-/// Use [ReasoningStream.builder], [ToolCall.builder], or [AgentStepView.builder]
-/// for each step to get granular per-step updates.
+/// By default, subscribes only to structural changes (a run starting or
+/// resetting, a step being added, or a step being replaced with a different
+/// runtime type) so streaming tokens inside a single step do not rebuild the
+/// entire timeline. Use [ReasoningStream.builder], [ToolCall.builder], or
+/// [AgentStepView.builder] for each step to get granular per-step updates.
 final class AgentTimeline extends StatefulWidget {
   const AgentTimeline.builder({
     super.key,
@@ -105,8 +106,9 @@ final class _AgentTimelineState extends State<AgentTimeline> {
 
 /// Generic headless builder subscribing to updates for a single step [stepId].
 ///
-/// Clears automatically if the step is removed (e.g. on `reset()` or a new
-/// run), and never leaks stale snapshots across controller hot-swaps.
+/// Clears automatically when the step is no longer present (e.g. on `reset()`
+/// or a new run), and never leaks stale snapshots across controller
+/// hot-swaps.
 final class AgentStepView<T extends AgentStep> extends StatefulWidget {
   const AgentStepView.builder({
     super.key,

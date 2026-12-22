@@ -7,7 +7,7 @@ import 'reasoning_accordion.dart';
 
 /// Optional per-step override callback for [AgentStepTimeline].
 ///
-/// Return a custom [Widget] to eject that specific step, or return `null` to
+/// Return a custom [Widget] to override that specific step, or return `null` to
 /// keep the default preset rendering.
 typedef AgentStepOverrideBuilder = Widget? Function(
   BuildContext context,
@@ -15,8 +15,9 @@ typedef AgentStepOverrideBuilder = Widget? Function(
   int index,
 );
 
-/// Polished vertical activity timeline built strictly on Layer 1
-/// [AgentTimeline.builder], [ReasoningAccordion], and [ToolCall.builder].
+/// Vertical activity timeline built on [AgentTimeline.builder],
+/// [AgentStatus.builder], [AgentStepView.builder], [ReasoningAccordion], and
+/// [ToolCall.builder].
 final class AgentStepTimeline extends StatelessWidget {
   const AgentStepTimeline({
     super.key,
@@ -35,11 +36,12 @@ final class AgentStepTimeline extends StatelessWidget {
   /// Explicit controller override; falls back to [AgentRunScope.of].
   final AgentRunController? controller;
 
-  /// Eject any individual step by returning a widget; return `null` for default.
+  /// Override any individual step by returning a widget; return `null` for the
+  /// default.
   final AgentStepOverrideBuilder? stepBuilder;
 
   /// Optional subtitle rendered under a default [ToolCallStep] label (e.g. to
-  /// display a 1-line `step.result` summary without ejecting the whole tile).
+  /// display a 1-line `step.result` summary without overriding the whole tile).
   final Widget? Function(BuildContext context, ToolCallStep step)?
       toolSubtitleBuilder;
 
@@ -55,12 +57,12 @@ final class AgentStepTimeline extends StatelessWidget {
   /// Whether newly created reasoning steps start expanded.
   final bool expandActiveReasoning;
 
-  /// When `true`, draws a subtle vertical connector rail between steps.
+  /// When `true`, draws a vertical connector rail between steps.
   final bool showConnectors;
 
-  /// When `true` (default), newly added steps fade/slide in smoothly.
+  /// When `true` (default), newly added steps fade and slide in.
   /// Set to `false` if your custom `stepBuilder` brings its own entrance
-  /// animation (e.g. `flutter_animate`) to avoid double-animating.
+  /// animation to avoid double-animating.
   final bool animateEntries;
 
   /// Vertical gap between timeline items.

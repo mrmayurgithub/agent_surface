@@ -9,7 +9,7 @@ enum AgentRunStatus {
   /// The agent is actively thinking or executing tools.
   running,
 
-  /// Paused waiting for human-in-the-loop input (reserved for v0.2 approvals).
+  /// Paused waiting for human-in-the-loop input.
   waitingForUser,
 
   /// The run finished successfully.

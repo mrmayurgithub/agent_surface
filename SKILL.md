@@ -1,42 +1,51 @@
 ---
 name: agent_surface
-description: Build Flutter agent activity experiences with agent_surface v0.1.0. Use when adding streaming reasoning, tool progress, or an assistant activity surface; choose the least-custom layer that meets the product need.
+description: Build Flutter agent activity experiences with agent_surface v0.1.0. Use when adding streaming reasoning, tool progress, or an assistant activity surface; choose the least-custom option that meets the product need.
 ---
 
 # agent_surface
 
-`agent_surface` is a three-layer Flutter UI kit. Keep the `AgentRunController` as
-the source of truth; views observe it rather than duplicating run state.
+`agent_surface` shows what an AI agent is doing: streamed reasoning, tool calls,
+progress and errors. It does not call any model. Keep the `AgentRunController`
+as the source of truth; views observe it rather than duplicating run state.
 
-## Choose a layer
+In the snippets below, `client`, `api`, `useResult`, `agentEvents`,
+`startAgain`, and `child` are placeholders for your own app code; each use is
+also marked with a comment.
 
-- **Layer 2 drop-in:** import `package:agent_surface/presets.dart` and use
-  `AssistantHost` for the complete floating activity UI.
-- **Partial ejection:** keep `AssistantHost`, then customize individual slots
-  with `stepBuilder`, `pillBuilder`, `sheetBuilder`, or `sheetFooterBuilder`.
-- **Full source ownership:** run `dart run agent_surface:eject pill --out lib/agent_surface`
-  (or `all`) to copy live preset source. Existing files are not overwritten
-  unless `--force` is supplied.
-- **Layer 1 headless:** import `package:agent_surface/headless.dart` when the whole
-  rendering experience is custom; compose the granular builders below.
+## Choose a customization level
 
-Do not use full ejection merely to change colors, labels, a footer, or one
-step type; use `AgentSurfaceThemeData`, `AgentSurfaceStrings`, and slot builders first.
+- Presets: import `package:agent_surface/presets.dart` and use `AssistantHost`
+  for the complete floating activity UI.
+- Slot overrides: keep `AssistantHost`, then override individual slots with
+  `stepBuilder`, `toolSubtitleBuilder`, `pillBuilder`, `sheetBuilder`, or
+  `sheetFooterBuilder`.
+- Headless: import `package:agent_surface/headless.dart` when the whole
+  rendering experience is custom; compose the builders listed below. This
+  library does not import Material or Cupertino.
+- Copy preset source: run `dart run agent_surface:eject pill --out lib/agent_surface`
+  (or `all`) to copy preset source into your app. Existing files are not
+  overwritten unless `--force` is supplied.
+
+Do not copy preset source merely to change colors, labels, a footer, or one
+step type; use `AgentSurfaceThemeData`, `AgentSurfaceStrings`, and slot builders
+first.
 
 ## Controller lifecycle
 
 Create one controller for the surface that owns a run and dispose it with the
-owning `State`/notifier. `onCancel` should abort the matching network or model
-request. Pass the returned `runId` to asynchronous mutations so stale work
+owning `State` or notifier. `onCancel` should abort the matching network or
+model request. Pass the returned `runId` to asynchronous mutations so stale work
 cannot update a superseded run.
 
 ```dart
 final controller = AgentRunController(
   reasoningCoalesceInterval: const Duration(milliseconds: 16),
-  onCancel: (runId) => client.cancelRun(runId),
+  onCancel: (runId) => client.cancelRun(runId), // client: your request client
 );
 
 Future<void> search() async {
+  const traceId = 'trace-123'; // or an ID from your backend
   final runId = controller.startRun(
     runId: traceId,
     headline: 'Comparing flights…',
@@ -48,30 +57,37 @@ Future<void> search() async {
     runId: runId,
     action: (progress) async {
       progress.report(progress: 0.5, label: 'Comparing fares…');
-      final result = await api.search();
+      final result = await api.search(); // api: your data source
       if (progress.isCancelled) return;
-      useResult(result);
+      useResult(result); // apply the result to your app state
     },
   );
   controller.completeRun(headline: 'Best match found', runId: runId);
 }
+```
 
+Dispose the controller with its owner:
+
+```dart
 @override
 void dispose() {
-  unawaited(controller.dispose());
+  unawaited(controller.dispose()); // import 'dart:async';
   super.dispose();
 }
 ```
 
 For an event-driven backend, bind one `Stream<AgentEvent>` instead of manually
 mirroring each event. `bindEvents` replaces any prior binding and automatically
-detaches on `startRun`, `cancelRun`, `reset`, and disposal.
+detaches on `startRun`, `cancelRun`, `reset`, and disposal. If the stream closes
+while the run is active, the run completes by default or fails when
+`failOnUnexpectedClose` is `true`.
 
 ```dart
+// agentEvents: your Stream<AgentEvent> from a backend or SDK.
 controller.bindEvents(agentEvents, failOnUnexpectedClose: true);
 ```
 
-## Layer 2 recipe
+## Presets recipe
 
 Put `AssistantHost` inside the relevant screen or app shell. An
 `AssistantPillController` lets product actions open or collapse the sheet.
@@ -79,37 +95,45 @@ Put `AssistantHost` inside the relevant screen or app shell. An
 belongs to recoverable error handling.
 
 ```dart
-final pill = AssistantPillController();
-
-AssistantHost(
-  controller: controller,
-  pillController: pill,
-  theme: AgentSurfaceThemeData.light(
-    strings: const AgentSurfaceStrings.english(),
-  ),
-  sheetFooterBuilder: (context, state, collapse) => TextButton(
-    onPressed: () { collapse(); startAgain(); },
-    child: const Text('Try again'),
-  ),
-  onRetry: startAgain,
-  child: child,
-)
+Widget buildHost({
+  required AgentRunController controller,
+  required AssistantPillController pillController,
+  required Widget child,
+  required VoidCallback startAgain,
+}) {
+  return AssistantHost(
+    controller: controller,
+    pillController: pillController,
+    theme: AgentSurfaceThemeData.light(
+      strings: const AgentSurfaceStrings.english(),
+    ),
+    sheetFooterBuilder: (context, state, collapse) => TextButton(
+      onPressed: () {
+        collapse();
+        startAgain();
+      },
+      child: const Text('Try again'),
+    ),
+    onRetry: startAgain,
+    child: child,
+  );
+}
 ```
 
 Use `AgentSurfaceStrings(...)` (including `durationFormatter`) to localize labels,
-duration units, and semantic strings; use `AgentSurfaceThemeData.light` / `.dark` for
-tokens, `pillDecoration` / `sheetDecoration` for custom surfaces, and
-`runIndicatorBuilder` / `stepStatusIconBuilder` to drop in external animations
-(Rive, Lottie, custom spinners) across presets without ejecting whole widgets.
-Pass `toolSubtitleBuilder` to show 1-line `ToolCallStep.result` summaries, or
-`animateEntries: false` when bringing your own entrance motion (e.g.
-`flutter_animate`) in `stepBuilder`.
+duration units, and semantic strings; use `AgentSurfaceThemeData.light` or
+`.dark` for tokens, `pillDecoration` and `sheetDecoration` for custom surfaces,
+and `runIndicatorBuilder` or `stepStatusIconBuilder` to replace indicators and
+status icons across presets without overriding whole widgets. Pass
+`toolSubtitleBuilder` to show a one-line `ToolCallStep.result` summary, or
+`animateEntries: false` when your `stepBuilder` supplies its own entrance
+motion.
 
 ## Custom step types
 
 `AgentStep` is immutable. A custom subtype must expose `displayLabel` and make
 `markCancelled` return a terminal copy. Insert it with `controller.addStep` and
-render it in `AssistantHost.stepBuilder` or `AgentStepView`.
+render it in `AssistantHost.stepBuilder` or `AgentStepView.builder`.
 
 ```dart
 final class ApprovalStep extends AgentStep {
@@ -133,51 +157,64 @@ final class ApprovalStep extends AgentStep {
 }
 ```
 
-## Layer 1 headless builders
+## Headless builders
 
 Wrap a custom view in `AgentRunScope(controller: controller, child: ...)`, or
-pass `controller:` directly. These builders subscribe at the narrowest useful
-granularity:
+pass `controller:` directly. These builders subscribe at narrow granularity:
 
-- `AgentStatus.builder`: run status/headline and optional live elapsed time.
-- `AgentTimeline.builder`: structural step changes; keep token rendering out
-  of this builder unless `rebuildOnStepUpdates: true` is truly required.
+- `AgentStatus.builder`: run status and headline, with elapsed duration when
+  requested.
+- `AgentTimeline.builder`: structural step changes; keep token rendering out of
+  this builder unless `rebuildOnStepUpdates: true` is required.
 - `ReasoningStream.builder`: one `ReasoningStep` with expansion and elapsed UI.
 - `ToolCall.builder`: one `ToolCallStep` with progress and elapsed UI.
 - `AgentStepView<T>.builder`: one typed custom step by `stepId`.
 
 ```dart
-AgentTimeline.builder(
-  builder: (context, state, steps) => Column(
-    children: [
-      for (final step in steps)
-        if (step is ReasoningStep)
-          ReasoningStream.builder(
-            step: step,
-            builder: (context, step, ui) => Text(step.content),
-          )
-        else if (step is ToolCallStep)
-          ToolCall.builder(
-            step: step,
-            builder: (context, step, elapsed) => Text(step.label),
-          ),
-    ],
-  ),
-)
+Widget buildTimeline(AgentRunController controller) {
+  return AgentRunScope(
+    controller: controller,
+    child: AgentTimeline.builder(
+      builder: (context, state, steps) => Column(
+        children: [
+          for (final step in steps)
+            if (step is ReasoningStep)
+              ReasoningStream.builder(
+                step: step,
+                builder: (context, reasoning, ui) => GestureDetector(
+                  onTap: ui.toggle,
+                  child: Text(
+                    ui.isExpanded ? reasoning.content : 'Thought for ${ui.formattedElapsed}',
+                  ),
+                ),
+              )
+            else if (step is ToolCallStep)
+              ToolCall.builder(
+                step: step,
+                builder: (context, tool, elapsed) => Text(tool.label),
+              ),
+        ],
+      ),
+    ),
+  );
+}
 ```
 
 ## Placement and gotchas
 
-- With `GoRouter`, place `AssistantHost` in the relevant `ShellRoute`/route so
-  Back collapses the sheet before navigation. With Navigator 1.0, an
-  app-level `MaterialApp.builder` host persists across routes, but Back
-  interception requires an enclosing `ModalRoute`.
+- Inside a route or `Router` shell, `AssistantHost` wraps its subtree in
+  `PopScope`, and adds `BackButtonListener` when an ancestor `Router` provides
+  a `backButtonDispatcher`.
+- With `MaterialApp.builder` and Navigator 1.0, the host stays mounted across
+  pushed routes with no enclosing `ModalRoute` or ancestor `Router`, so system
+  Back is not intercepted. Users collapse the sheet with a scrim tap, drag
+  down, or the collapse button.
 - Use `reasoningCoalesceInterval` for high-token-rate streams; do not rebuild a
   whole timeline for every delta.
 - Always use the active `runId` for late async work, and check
   `progress.isCancelled` after awaited tool work before applying side effects.
 - Never mutate `AgentStep` instances in place or create a controller in
   `build`; start, cancel, complete, fail, or reset through the controller.
-- Ejected files are yours to edit, but retain their `package:agent_surface/core.dart`
-  and `package:agent_surface/headless.dart` imports unless deliberately replacing
-  those layers too.
+- Copied preset files are yours to edit, but retain their
+  `package:agent_surface/core.dart` and `package:agent_surface/headless.dart`
+  imports unless deliberately replacing those libraries too.

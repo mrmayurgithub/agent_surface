@@ -1,19 +1,23 @@
 import 'package:agent_surface_example/main.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-    'Showcase app supports Drop-In, Multi-Route, Partial Ejection, Headless L1, and Stress Lab',
+    'Showcase app supports Presets, Custom steps, Headless, and Stress test',
     (tester) async {
       await tester.pumpWidget(const AgentSurfaceShowcaseApp());
-      expect(find.text('BLR → DEL Flights'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Presets'), findsOneWidget);
+      expect(find.text('Custom steps'), findsOneWidget);
+      expect(find.text('Headless'), findsOneWidget);
+      expect(find.text('Stress test'), findsOneWidget);
 
-      // 1. Start flight search on Drop-In tab.
+      // 1. Start flight search on Presets tab.
       await tester.tap(find.text('Find Best Flight'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Planning your BLR → DEL trip…'), findsWidgets);
 
-      // 2. Push to Flight Detail route while agent is running -> pill stays alive!
+      // 2. Push to Flight Detail route while agent is running -> pill stays mounted!
       await tester.tap(find.text('IndiGo 6E-2134'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -25,21 +29,29 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      // 3. Switch to Custom Studio mid-run -> same live controller!
+      // 3. Switch to Headless mid-run -> same controller!
       await tester.tap(find.text('Headless'));
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Custom Studio'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Headless'), findsOneWidget);
       expect(find.text('RUNNING'), findsOneWidget);
 
-      // Stop run cleanly.
+      // Stop the run.
       await tester.tap(find.text('Stop'));
       await tester.pumpAndSettle();
       expect(find.text('CANCELLED'), findsOneWidget);
 
-      // 4. Switch to Stress Lab.
-      await tester.tap(find.text('Stress Lab'));
+      // 4. Switch to Stress test.
+      await tester.tap(find.text('Stress test'));
       await tester.pumpAndSettle();
-      expect(find.text('LIVE REBUILD TELEMETRY'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Stress test'), findsOneWidget);
+      expect(find.text('REBUILD COUNTS'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
+
+      // 5. Switch to Custom steps.
+      await tester.tap(find.text('Custom steps'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Custom steps'), findsOneWidget);
+      expect(find.text('Airline fare assistant'), findsOneWidget);
     },
   );
 }

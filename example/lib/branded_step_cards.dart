@@ -3,12 +3,12 @@ import 'package:flutter/widgets.dart';
 
 import 'demo_steps.dart';
 
-/// Partial-ejection `stepBuilder` passed to `AssistantHost(stepBuilder: ...)`.
+/// Custom `stepBuilder` passed to `AssistantHost(stepBuilder: ...)`.
 ///
-/// Demonstrates the core moat: keep `AssistantPill`, `ReasoningAccordion`, and
-/// the sheet chrome out of the box, while ejecting ONLY tool cards and custom
-/// [FlightMatchStep] cards into rich airline-branded UI.
-Widget? buildBrandedPartialEjectionStep(
+/// Overrides only tool cards and [FlightMatchStep] cards with airline-branded
+/// UI, while keeping `AssistantPill`, `ReasoningAccordion`, and the sheet
+/// chrome from the presets package.
+Widget? buildCustomStepCard(
   BuildContext context,
   AgentStep step,
   int index,
@@ -19,7 +19,7 @@ Widget? buildBrandedPartialEjectionStep(
   if (step is ToolCallStep) {
     return _BrandedAirlineToolCard(step: step);
   }
-  // Return null to keep default ReasoningAccordion & ErrorStep presets!
+  // Return null to keep the default ReasoningAccordion and ErrorStep presets.
   return null;
 }
 
@@ -31,15 +31,15 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AgentSurfaceTheme.of(context);
-      final isDark = theme.brightness == Brightness.dark;
+    final isDark = theme.brightness == Brightness.dark;
     final brand = _brandFor(step.name, theme.accentColor, isDark: isDark);
 
     return ToolCall.builder(
       step: step,
-      builder: (context, live, elapsed) {
-        final isRunning = live.status == StepStatus.running;
-        final isFailed = live.status == StepStatus.failed;
-        final progress = live.progress;
+      builder: (context, current, elapsed) {
+        final isRunning = current.status == StepStatus.running;
+        final isFailed = current.status == StepStatus.failed;
+        final progress = current.progress;
 
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -80,7 +80,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        live.label,
+                        current.label,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textStyle(
@@ -90,7 +90,7 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    AgentStepStatusIcon(status: live.status, size: 16),
+                    AgentStepStatusIcon(status: current.status, size: 16),
                     const SizedBox(width: 6),
                     Text(
                       formatAgentDuration(elapsed, precise: isRunning),
@@ -123,11 +123,11 @@ final class _BrandedAirlineToolCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (isFailed && live.error != null)
+                if (isFailed && current.error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      live.error.toString(),
+                      current.error.toString(),
                       style: theme.textStyle(
                         fontSize: 12,
                         color: theme.errorColor,

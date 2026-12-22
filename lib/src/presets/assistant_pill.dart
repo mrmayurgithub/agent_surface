@@ -36,7 +36,7 @@ final class AssistantPillController extends ChangeNotifier {
   }
 }
 
-/// Custom builder for ejecting the collapsed pill chrome in [AssistantPill].
+/// Custom builder for overriding the collapsed pill chrome in [AssistantPill].
 typedef AssistantPillChromeBuilder = Widget Function(
   BuildContext context,
   AgentRunState state,
@@ -44,7 +44,7 @@ typedef AssistantPillChromeBuilder = Widget Function(
   VoidCallback expand,
 );
 
-/// Custom builder for ejecting the expanded sheet in [AssistantPill].
+/// Custom builder for overriding the expanded sheet in [AssistantPill].
 typedef AssistantSheetBuilder = Widget Function(
   BuildContext context,
   AgentRunState state,
@@ -59,11 +59,11 @@ typedef AssistantSheetFooterBuilder = Widget? Function(
   VoidCallback collapse,
 );
 
-/// Signature mobile-first floating status pill that hovers over an existing
-/// app and expands smoothly into an interactive agent activity sheet.
+/// Floating status pill that hovers over an existing app and expands into an
+/// interactive agent activity sheet.
 ///
-/// Built strictly on Layer 1 (`AgentStatus.builder` + `AgentStepTimeline`)
-/// with zero Material or Cupertino dependency.
+/// Built on `AgentStatus.builder`, `AgentStepTimeline`, and
+/// `package:flutter/widgets.dart`, without Material or Cupertino dependencies.
 final class AssistantPill extends StatefulWidget {
   const AssistantPill({
     super.key,
@@ -111,10 +111,10 @@ final class AssistantPill extends StatefulWidget {
   /// Whether to show a "Stop" action in the expanded sheet while running.
   final bool showCancelButton;
 
-  /// When `true`, renders subtle vertical connectors between timeline steps.
+  /// When `true`, renders vertical connectors between timeline steps.
   final bool showConnectors;
 
-  /// When `true` (default), newly added timeline steps animate in smoothly.
+  /// When `true` (default), newly added timeline steps animate in.
   /// Set to `false` when bringing your own entrance animations in `stepBuilder`.
   final bool animateEntries;
 
@@ -137,8 +137,8 @@ final class AssistantPill extends StatefulWidget {
   /// Optional sticky footer CTA rendered at the bottom of the expanded sheet.
   final AssistantSheetFooterBuilder? sheetFooterBuilder;
 
-  /// Optional handler for tapping the collapsed pill (e.g. deep-link on done
-  /// instead of expanding). Call [expand] to open the sheet.
+  /// Optional handler for tapping the collapsed pill (e.g. to navigate on done
+  /// instead of expanding). Call the `expand` callback to open the sheet.
   final void Function(AgentRunState state, VoidCallback expand)? onPillTap;
 
   /// Optional retry handler rendered on recoverable [ErrorStep] cards.
@@ -324,7 +324,7 @@ final class _AssistantPillState extends State<AssistantPill>
       return;
     }
 
-    // Hidden (idle): collapse sheet and animate pill out cleanly.
+    // Hidden (idle): collapse sheet and animate pill out.
     if (_expanded) {
       _expanded = false;
       widget.pillController?._syncFromWidget(false);
@@ -515,7 +515,7 @@ final class _AssistantPillState extends State<AssistantPill>
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            // Collapsed floating pill with explicit entrance & exit animation.
+            // Collapsed floating pill with explicit entrance and exit animation.
             if (_pillMounted && renderPillState != null)
               Align(
                 alignment: widget.alignment,
@@ -574,7 +574,7 @@ final class _AssistantPillState extends State<AssistantPill>
                 ),
               ),
 
-            // Lazily mounted modal scrim + expanded draggable bottom sheet.
+            // Lazily mounted modal scrim and expanded draggable bottom sheet.
             if (_sheetMounted)
               BlockSemantics(
                 blocking: _expanded,
@@ -712,7 +712,7 @@ final class _AssistantPillState extends State<AssistantPill>
 }
 
 /// App-level or screen-level host that provides [AgentRunScope] and keeps
-/// [AssistantPill] floating cleanly above routes and content.
+/// [AssistantPill] floating above routes and content.
 final class AssistantHost extends StatelessWidget {
   const AssistantHost({
     super.key,
@@ -1111,7 +1111,7 @@ final class _DefaultExpandedSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // Drag handle + header.
+          // Drag handle and header.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onVerticalDragUpdate: onDragUpdate,
@@ -1264,7 +1264,7 @@ final class _DefaultExpandedSheet extends StatelessWidget {
             ),
           ),
 
-          // Optional sticky CTA footer with smooth entrance/exit.
+          // Optional sticky CTA footer with entrance and exit animation.
           AnimatedSize(
             duration: reduceMotion
                 ? Duration.zero

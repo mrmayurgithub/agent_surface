@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../core.dart';
 import 'agent_run_scope.dart';
 
-/// Builder signature for [AgentStatus.builder].
+/// Builder function type for [AgentStatus.builder].
 typedef AgentStatusWidgetBuilder = Widget Function(
   BuildContext context,
   AgentRunState state,
@@ -15,7 +15,8 @@ typedef AgentStatusWidgetBuilder = Widget Function(
 /// Headless builder that rebuilds only when run status or headline changes.
 ///
 /// High-frequency reasoning token streams do NOT trigger rebuilds here.
-/// Live elapsed timers automatically pause when [TickerMode] is disabled.
+/// When the elapsed ticker is enabled, it stops while
+/// `TickerMode.valuesOf(context).enabled` is false.
 final class AgentStatus extends StatefulWidget {
   const AgentStatus.builder({
     super.key,
@@ -34,7 +35,7 @@ final class AgentStatus extends StatefulWidget {
   /// When `true`, ticks [elapsed] while `state.isRunning` is true.
   final bool liveElapsed;
 
-  /// Update frequency for [liveElapsed] ticks.
+  /// Update frequency for elapsed timer ticks.
   final Duration tickInterval;
 
   /// Called with the current [AgentRunState] and elapsed duration.

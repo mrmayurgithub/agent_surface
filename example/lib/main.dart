@@ -12,7 +12,7 @@ void main() {
   runApp(const AgentSurfaceShowcaseApp());
 }
 
-enum _ShowcaseTab { dropIn, partialEject, headless, stressLab }
+enum _ShowcaseTab { presets, customSteps, headless, stressTest }
 
 final class AgentSurfaceShowcaseApp extends StatefulWidget {
   const AgentSurfaceShowcaseApp({super.key});
@@ -25,7 +25,7 @@ final class _AgentSurfaceShowcaseAppState extends State<AgentSurfaceShowcaseApp>
   final AgentRunController _controller = AgentRunController();
   late final FlightAgentSimulator _simulator = FlightAgentSimulator(_controller);
 
-  _ShowcaseTab _tab = _ShowcaseTab.dropIn;
+  _ShowcaseTab _tab = _ShowcaseTab.presets;
   bool _darkMode = true;
   bool _largeFontScale = false;
 
@@ -106,8 +106,9 @@ final class _AgentSurfaceShowcaseAppState extends State<AgentSurfaceShowcaseApp>
       debugShowCheckedModeBanner: false,
       title: 'agent_surface v0.1.0 Showcase',
       theme: themeData,
-      // Placing AssistantHost in MaterialApp.builder keeps AssistantPill alive
-      // across pushed routes (use GoRouter/ShellRoute for system Back collapse).
+      // Placing AssistantHost in MaterialApp.builder keeps AssistantPill mounted
+      // across pushed routes (system Back interception requires an enclosing
+      // ModalRoute or ancestor Router).
       builder: (context, child) {
         final appChild = child ?? const SizedBox.shrink();
 
@@ -116,12 +117,12 @@ final class _AgentSurfaceShowcaseAppState extends State<AgentSurfaceShowcaseApp>
             : AssistantHost(
                 controller: _controller,
                 theme: agentTheme,
-                // Sit cleanly above the Material 3 NavigationBar (80px height).
+                // Sit above the Material 3 NavigationBar (80px height).
                 bottomOffset: 84,
                 showConnectors: true,
                 onRetry: _simulator.runFlightSearch,
-                stepBuilder: _tab == _ShowcaseTab.partialEject
-                    ? buildBrandedPartialEjectionStep
+                stepBuilder: _tab == _ShowcaseTab.customSteps
+                    ? buildCustomStepCard
                     : null,
                 sheetFooterBuilder: (context, state, collapse) {
                   if (state.status != AgentRunStatus.completed) return null;
@@ -186,10 +187,10 @@ final class _ShowcaseShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = switch (tab) {
-      _ShowcaseTab.dropIn => 'BLR → DEL Flights',
-      _ShowcaseTab.partialEject => 'Custom Cards',
-      _ShowcaseTab.headless => 'Custom Studio',
-      _ShowcaseTab.stressLab => 'Stress Lab',
+      _ShowcaseTab.presets => 'Presets',
+      _ShowcaseTab.customSteps => 'Custom steps',
+      _ShowcaseTab.headless => 'Headless',
+      _ShowcaseTab.stressTest => 'Stress test',
     };
 
     return Scaffold(
@@ -204,8 +205,8 @@ final class _ShowcaseShell extends StatelessWidget {
         ],
       ),
       body: switch (tab) {
-        _ShowcaseTab.dropIn || _ShowcaseTab.partialEject => _FlightBrowseTab(
-            isPartialEject: tab == _ShowcaseTab.partialEject,
+        _ShowcaseTab.presets || _ShowcaseTab.customSteps => _FlightBrowseTab(
+            isCustomSteps: tab == _ShowcaseTab.customSteps,
             onRunSearch: simulator.runFlightSearch,
             onRunFailure: () => simulator.runFlightSearch(simulateError: true),
           ),
@@ -214,7 +215,7 @@ final class _ShowcaseShell extends StatelessWidget {
             onRunSearch: simulator.runFlightSearch,
             onRunError: () => simulator.runFlightSearch(simulateError: true),
           ),
-        _ShowcaseTab.stressLab => StressLabView(
+        _ShowcaseTab.stressTest => StressTestView(
             controller: controller,
             largeFontScale: largeFontScale,
             onToggleLargeFont: onToggleLargeFont,
@@ -230,12 +231,12 @@ final class _ShowcaseShell extends StatelessWidget {
           NavigationDestination(
             icon: Icon(Icons.flight_takeoff_outlined),
             selectedIcon: Icon(Icons.flight_takeoff),
-            label: 'Drop-In',
+            label: 'Presets',
           ),
           NavigationDestination(
             icon: Icon(Icons.auto_fix_high_outlined),
             selectedIcon: Icon(Icons.auto_fix_high),
-            label: 'Ejected',
+            label: 'Custom steps',
           ),
           NavigationDestination(
             icon: Icon(Icons.layers_outlined),
@@ -245,7 +246,7 @@ final class _ShowcaseShell extends StatelessWidget {
           NavigationDestination(
             icon: Icon(Icons.speed_outlined),
             selectedIcon: Icon(Icons.speed),
-            label: 'Stress Lab',
+            label: 'Stress test',
           ),
         ],
       ),
@@ -255,12 +256,12 @@ final class _ShowcaseShell extends StatelessWidget {
 
 final class _FlightBrowseTab extends StatelessWidget {
   const _FlightBrowseTab({
-    required this.isPartialEject,
+    required this.isCustomSteps,
     required this.onRunSearch,
     required this.onRunFailure,
   });
 
-  final bool isPartialEject;
+  final bool isCustomSteps;
   final VoidCallback onRunSearch;
   final VoidCallback onRunFailure;
 
@@ -296,7 +297,7 @@ final class _FlightBrowseTab extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          isPartialEject
+                          isCustomSteps
                               ? 'Airline fare assistant'
                               : 'Smart flight search',
                           style:
@@ -471,8 +472,8 @@ final class _FlightCard extends StatelessWidget {
   }
 }
 
-/// Pushed secondary route proving `AssistantPill` persists across navigation
-/// and rides cleanly above the keyboard when typing.
+/// Pushed secondary route where `AssistantPill` persists across navigation
+/// and stays above the keyboard when typing.
 final class _FlightDetailScreen extends StatelessWidget {
   const _FlightDetailScreen({
     required this.airline,

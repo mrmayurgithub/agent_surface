@@ -1,9 +1,9 @@
-/// Layered Flutter agent activity and AI assistant UI kit.
+/// Agent activity UI libraries for Flutter.
 ///
-/// Exports all three layers:
-/// - Layer 0 (`package:agent_surface/core.dart`): Pure-Dart `AgentRunController`.
-/// - Layer 1 (`package:agent_surface/headless.dart`): Unstyled headless builders.
-/// - Layer 2 (`package:agent_surface/presets.dart`): Ejectable drop-in presets.
+/// Exports three libraries:
+/// - `package:agent_surface/core.dart`: agent run state machine and controller.
+/// - `package:agent_surface/headless.dart`: unstyled headless builders.
+/// - `package:agent_surface/presets.dart`: default widget presets.
 library;
 
 export 'core.dart';

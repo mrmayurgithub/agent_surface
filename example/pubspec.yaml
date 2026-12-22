@@ -1,5 +1,5 @@
 name: agent_surface_example
-description: Interactive showcase for agent_surface (Layer 2 Presets vs Layer 1 Headless UI).
+description: Example app for agent_surface with Presets, Custom steps, Headless, and Stress test modes.
 publish_to: none
 
 environment:

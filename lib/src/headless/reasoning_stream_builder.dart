@@ -25,14 +25,14 @@ final class ReasoningStreamUiState {
   /// Explicitly sets [isExpanded].
   final ValueChanged<bool> setExpanded;
 
-  /// Live elapsed duration while running, or final duration once finished.
+  /// Current elapsed duration while running, or final duration once finished.
   final Duration elapsed;
 
   /// Human-friendly duration label (e.g. `"2.4s"` while running, `"4s"` done).
   final String formattedElapsed;
 }
 
-/// Builder signature for [ReasoningStream.builder].
+/// Builder function type for [ReasoningStream.builder].
 typedef ReasoningStreamWidgetBuilder = Widget Function(
   BuildContext context,
   ReasoningStep step,
@@ -41,9 +41,10 @@ typedef ReasoningStreamWidgetBuilder = Widget Function(
 
 /// Headless builder for a single [ReasoningStep].
 ///
-/// Subscribes only to updates for [stepId] (or [step.id]), clears cleanly if
-/// the step is removed on reset, resets expansion state across run/step
-/// identity changes, and pauses its elapsed timer when [TickerMode] is off.
+/// Subscribes only to updates for [stepId] (or [step.id]), clears its state
+/// when the step is no longer present on reset, resets expansion state across
+/// run/step identity changes, and stops its elapsed timer while
+/// `TickerMode.valuesOf(context).enabled` is false.
 final class ReasoningStream extends StatefulWidget {
   ReasoningStream.builder({
     super.key,

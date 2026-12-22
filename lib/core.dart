@@ -1,7 +1,7 @@
-/// Layer 0 — Pure-Dart agent run state machine and controller.
+/// Agent run state machine and controller for `agent_surface`.
 ///
-/// Zero Flutter dependencies. Can be used in Flutter apps, isolates, CLIs,
-/// or backend services, and paired with any state manager.
+/// This library has no `package:flutter` imports and can be paired with any
+/// state manager. The package itself requires Flutter via `pubspec.yaml`.
 library;
 
 export 'src/core/agent_event.dart';

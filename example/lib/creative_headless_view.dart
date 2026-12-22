@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 
 import 'demo_steps.dart';
 
-/// Bespoke YC-startup editorial UI built 100% on Layer 1 (`headless.dart`).
+/// Headless UI built on the headless widgets in `headless.dart`.
 ///
-/// Uses ZERO Layer 2 preset widgets — proves creative design teams have
-/// complete freedom over typography, layout, motion, and brand personality.
+/// Does not use preset widgets, showing how to control typography, layout,
+/// motion, and brand styling directly.
 final class CreativeHeadlessView extends StatelessWidget {
   const CreativeHeadlessView({
     super.key,
@@ -27,7 +27,7 @@ final class CreativeHeadlessView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
       children: <Widget>[
-        // Dynamic-Island-inspired top status capsule built strictly on AgentStatus.builder.
+        // Custom top status capsule built on AgentStatus.builder.
         AgentStatus.builder(
           controller: controller,
           liveElapsed: true,
@@ -201,7 +201,7 @@ final class CreativeHeadlessView extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Start a search to watch live reasoning and airline fare checks.',
+                      'Start a search to follow reasoning and airline fare checks.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,

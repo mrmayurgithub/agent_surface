@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core.dart';
 import 'agent_surface_theme.dart';
 
-/// Animated pulsing dot rendered with zero Material/Cupertino dependency.
+/// Animated pulsing dot rendered without Material or Cupertino dependencies.
 final class AgentPulseDot extends StatefulWidget {
   const AgentPulseDot({
     super.key,

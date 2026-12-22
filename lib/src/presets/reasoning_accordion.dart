@@ -4,10 +4,10 @@ import '../../headless.dart';
 import 'agent_glyphs.dart';
 import 'agent_surface_theme.dart';
 
-/// Collapsible *"Thinking… 2.4s"* → *"Thought for 4s"* preset built strictly
-/// on Layer 1 [ReasoningStream.builder].
+/// Collapsible *"Thinking… 2.4s"* → *"Thought for 4s"* preset built on
+/// [ReasoningStream.builder].
 ///
-/// Ejectable per slot via [headerBuilder] and [contentBuilder].
+/// Overridable via [headerBuilder] and [contentBuilder].
 final class ReasoningAccordion extends StatelessWidget {
   const ReasoningAccordion({
     super.key,

@@ -1,10 +1,10 @@
 import 'package:agent_surface/headless.dart';
 import 'package:flutter/material.dart';
 
-/// Performance & Edge-Case Stress Lab proving granular 120fps rebuilds,
-/// parallel tool bursts, cancel-restart safety, and 1.4x font scaling.
-final class StressLabView extends StatefulWidget {
-  const StressLabView({
+/// Stress test for granular rebuild counts, 8 parallel tools, cancel and
+/// restart safety, and 1.4x font scaling.
+final class StressTestView extends StatefulWidget {
+  const StressTestView({
     super.key,
     required this.controller,
     required this.largeFontScale,
@@ -22,10 +22,10 @@ final class StressLabView extends StatefulWidget {
   final VoidCallback onRunCancelRestart;
 
   @override
-  State<StressLabView> createState() => _StressLabViewState();
+  State<StressTestView> createState() => _StressTestViewState();
 }
 
-final class _StressLabViewState extends State<StressLabView> {
+final class _StressTestViewState extends State<StressTestView> {
   final ValueNotifier<int> _timelineBuilds = ValueNotifier<int>(0);
   final ValueNotifier<int> _statusBuilds = ValueNotifier<int>(0);
   final ValueNotifier<int> _activeStepBuilds = ValueNotifier<int>(0);
@@ -71,8 +71,8 @@ final class _StressLabViewState extends State<StressLabView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 130),
       children: <Widget>[
-        // Live Rebuild Telemetry HUD — updates independently via ValueNotifiers
-        // so measuring rebuilds never causes extra rebuilds!
+        // Rebuild counts HUD updates independently via ValueNotifiers so
+        // measuring rebuilds never causes extra rebuilds.
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -86,7 +86,7 @@ final class _StressLabViewState extends State<StressLabView> {
               Row(
                 children: <Widget>[
                   const Text(
-                    'LIVE REBUILD TELEMETRY',
+                    'REBUILD COUNTS',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 11,
@@ -99,7 +99,7 @@ final class _StressLabViewState extends State<StressLabView> {
                   GestureDetector(
                     onTap: _resetCounters,
                     child: const Text(
-                      'ZERO',
+                      'Reset',
                       style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
@@ -133,7 +133,7 @@ final class _StressLabViewState extends State<StressLabView> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Run the 600-Token Storm below: Active Step climbs to 600+ while Timeline & Status stay flat!',
+                'Run the 600-token stream below: Active Step increases while Timeline and Status stay flat.',
                 style: TextStyle(fontSize: 11.5, color: Color(0xFFA1A1AA)),
               ),
             ],
@@ -153,7 +153,7 @@ final class _StressLabViewState extends State<StressLabView> {
                 widget.onRunTokenStorm();
               },
               icon: const Icon(Icons.bolt, size: 17),
-              label: const Text('600-Token Storm'),
+              label: const Text('600-token stream'),
             ),
             FilledButton.tonalIcon(
               onPressed: () {
@@ -161,12 +161,12 @@ final class _StressLabViewState extends State<StressLabView> {
                 widget.onRunParallelBurst();
               },
               icon: const Icon(Icons.call_split, size: 17),
-              label: const Text('8x Parallel Burst'),
+              label: const Text('8 parallel tools'),
             ),
             OutlinedButton.icon(
               onPressed: widget.onRunCancelRestart,
               icon: const Icon(Icons.replay, size: 16),
-              label: const Text('Long Text + Cancel/Restart'),
+              label: const Text('Long text and cancel/restart'),
             ),
             FilterChip(
               selected: widget.largeFontScale,
@@ -178,7 +178,7 @@ final class _StressLabViewState extends State<StressLabView> {
 
         const SizedBox(height: 16),
 
-        // Instrumented Status + Timeline probe widgets.
+        // Instrumented Status and Timeline probe widgets.
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(

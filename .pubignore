@@ -6,7 +6,6 @@ example/build/
 example/pubspec.lock
 example/android/.gradle/
 example/android/local.properties
-PROJECT_INTENT.md
 .idea/
 .vscode/
 .DS_Store

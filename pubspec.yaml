@@ -1,8 +1,5 @@
 name: agent_surface
-description: >-
-  Layered Flutter agent activity and AI assistant UI kit. Pure-Dart
-  AgentRunController, unstyled headless builders, and ejectable drop-in presets
-  including AssistantPill and ReasoningAccordion.
+description: 'Flutter widgets and a Dart controller for showing what an AI agent is doing: streamed reasoning, tool calls, progress and errors.'
 version: 0.1.0
 homepage: https://github.com/mrmayurgithub/agent_surface
 repository: https://github.com/mrmayurgithub/agent_surface
@@ -15,13 +12,13 @@ topics:
   - flutter
 
 screenshots:
-  - description: 'Floating AssistantPill hovering over an existing app screen.'
+  - description: 'Presets: floating AssistantPill over a flight search screen.'
     path: doc/assets/assistant_pill.png
-  - description: 'Partial ejection: branded airline cards inside the default activity sheet.'
+  - description: 'Custom steps: branded flight cards inside the default activity sheet.'
     path: doc/assets/partial_ejection.png
-  - description: 'Layer 1 custom headless UI built on the same live AgentRunController.'
+  - description: 'Headless: custom UI built on AgentRunController builders.'
     path: doc/assets/headless_studio.png
-  - description: 'Granular rebuild telemetry during a 600-token reasoning stream.'
+  - description: 'Stress test: 600-token reasoning stream and parallel tool calls.'
     path: doc/assets/stress_lab.png
 
 environment:

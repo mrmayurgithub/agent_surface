@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../core.dart';
 import 'agent_run_scope.dart';
 
-/// Builder signature for [ToolCall.builder].
+/// Builder function type for [ToolCall.builder].
 typedef ToolCallWidgetBuilder = Widget Function(
   BuildContext context,
   ToolCallStep step,
@@ -14,9 +14,9 @@ typedef ToolCallWidgetBuilder = Widget Function(
 
 /// Headless builder for a single [ToolCallStep].
 ///
-/// Subscribes only to updates for [stepId] (or [step.id]), clears cleanly if
-/// the step is removed on reset, and pauses its elapsed timer when
-/// [TickerMode] is disabled.
+/// Subscribes only to updates for [stepId] (or [step.id]), clears its state
+/// when the step is no longer present on reset, and stops its elapsed timer
+/// while `TickerMode.valuesOf(context).enabled` is false.
 final class ToolCall extends StatefulWidget {
   ToolCall.builder({
     super.key,

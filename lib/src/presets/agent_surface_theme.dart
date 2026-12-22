@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core.dart';
 
 /// Optional builder to replace the run-level status indicator (e.g. with a
-/// Rive/Lottie orb or custom animated brand mark) in `AssistantPill` and sheet
+/// custom animated indicator or brand mark) in `AssistantPill` and sheet
 /// headers. Return `null` to fall back to the default [AgentPulseDot].
 typedef AgentRunIndicatorBuilder = Widget? Function(
   BuildContext context,
@@ -12,8 +12,8 @@ typedef AgentRunIndicatorBuilder = Widget? Function(
 );
 
 /// Optional builder to replace individual [StepStatus] icons (e.g. with
-/// Lucide/Cupertino icons or a custom Rive spinner) in `ReasoningAccordion`
-/// and `AgentStepTimeline`. Return `null` to fall back to the default glyph.
+/// custom icon widgets) in `ReasoningAccordion` and `AgentStepTimeline`.
+/// Return `null` to fall back to the default glyph.
 typedef AgentStepStatusIconBuilder = Widget? Function(
   BuildContext context,
   StepStatus status,
@@ -26,7 +26,7 @@ typedef AgentDurationFormatter = String Function(
   bool precise,
 });
 
-/// Localizable UI & accessibility strings for `agent_surface` Layer 2 presets.
+/// Localizable UI and accessibility strings for `agent_surface` presets.
 @immutable
 final class AgentSurfaceStrings {
   const AgentSurfaceStrings({
@@ -70,7 +70,7 @@ final class AgentSurfaceStrings {
   final String Function(String formattedElapsed) stoppedThinkingLabel;
   final String Function(int count) stepCountLabel;
 
-  /// Optional custom/localized duration formatter used by Layer 2 presets.
+  /// Optional custom/localized duration formatter used by the presets.
   final AgentDurationFormatter? durationFormatter;
 
   static String _defaultThinkingLabel(String elapsed, String? summary) {
@@ -90,10 +90,10 @@ final class AgentSurfaceStrings {
       '$count ${count == 1 ? 'step' : 'steps'}';
 }
 
-/// Design tokens for `agent_surface` Layer 2 presets.
+/// Design tokens for `agent_surface` presets.
 ///
-/// Works with zero Material or Cupertino coupling. Automatically adapts to
-/// system brightness when no [AgentSurfaceTheme] ancestor is provided.
+/// Does not import Material or Cupertino. Automatically adapts to system
+/// brightness when no [AgentSurfaceTheme] ancestor is provided.
 @immutable
 final class AgentSurfaceThemeData {
   const AgentSurfaceThemeData({
@@ -210,12 +210,12 @@ final class AgentSurfaceThemeData {
   final BoxDecoration? pillDecoration;
   final BoxDecoration? sheetDecoration;
 
-  /// Optional custom indicator (e.g. Rive/Lottie orb) for [AssistantPill] and
-  /// expanded sheet headers.
+  /// Optional custom indicator (e.g. a custom animated indicator) for
+  /// [AssistantPill] and expanded sheet headers.
   final AgentRunIndicatorBuilder? runIndicatorBuilder;
 
-  /// Optional custom status icon builder (e.g. Lucide/Cupertino/Rive spinner)
-  /// for [AgentStepStatusIcon].
+  /// Optional custom status icon builder (e.g. custom icon widgets) for
+  /// [AgentStepStatusIcon].
   final AgentStepStatusIconBuilder? stepStatusIconBuilder;
 
   final String? fontFamily;
@@ -231,8 +231,8 @@ final class AgentSurfaceThemeData {
   }) {
     return TextStyle(
       // Break inheritance from MaterialApp's root fallback debug DefaultTextStyle
-      // (which uses monospace + yellow underline above Scaffold) so presets
-      // always render in crisp native sans-serif or the configured fontFamily.
+      // (which uses monospace and a yellow underline above Scaffold) so presets
+      // always render in native sans-serif or the configured fontFamily.
       inherit: false,
       fontFamily: fontFamily,
       fontSize: fontSize,
@@ -361,7 +361,7 @@ final class AgentSurfaceThemeData {
       ]);
 }
 
-/// Inherited theme provider for `agent_surface` Layer 2 presets.
+/// Inherited theme provider for `agent_surface` presets.
 final class AgentSurfaceTheme extends InheritedWidget {
   const AgentSurfaceTheme({
     super.key,

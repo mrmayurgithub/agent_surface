@@ -51,7 +51,7 @@ AgentRunController resolveAgentController(
   return explicit ?? AgentRunScope.of(context);
 }
 
-/// Formats an elapsed duration cleanly for agent UI labels.
+/// Formats an elapsed duration for agent UI labels.
 ///
 /// - While active: `"0.4s"`, `"2.3s"`, `"1m 12s"`
 /// - When finished: `"<1s"`, `"4s"`, `"1m 12s"`

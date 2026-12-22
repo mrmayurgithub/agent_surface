@@ -1,7 +1,7 @@
-/// Layer 1 — Unstyled headless Flutter builders for `agent_surface`.
+/// Unstyled headless Flutter builders for `agent_surface`.
 ///
-/// Built strictly on `package:flutter/widgets.dart` with zero Material or
-/// Cupertino coupling.
+/// Built on `package:flutter/widgets.dart`; does not import Material or
+/// Cupertino.
 library;
 
 export 'core.dart';

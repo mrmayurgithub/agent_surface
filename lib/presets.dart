@@ -1,7 +1,7 @@
-/// Layer 2 — Polished, ejectable drop-in presets for `agent_surface`.
+/// Default widget presets for `agent_surface`.
 ///
-/// Every preset is built purely on Layer 1 (`package:agent_surface/headless.dart`)
-/// and `package:flutter/widgets.dart`, with zero Material or Cupertino lock-in.
+/// Every preset is built on `package:agent_surface/headless.dart` and
+/// `package:flutter/widgets.dart`, and does not import Material or Cupertino.
 library;
 
 export 'headless.dart';
