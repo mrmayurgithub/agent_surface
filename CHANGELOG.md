@@ -1,3 +1,9 @@
+## 0.1.3
+
+- Added optional step windowing (`maxVisibleSteps`, `visibleStepIncrement`) and a localizable `"Show earlier steps"` control (`AgentSurfaceStrings.showEarlierStepsLabel`) to `AgentStepTimeline`, defaulting to 20 visible steps on `AssistantPill` and `AssistantHost` for large runs.
+- Added bottom-pinned auto-scroll in the expanded preset sheet that follows newly appended steps while yielding to manual scrolling and respecting Reduce Motion.
+- Replaced README and pub.dev screenshots with wide component-first visuals and clarified the Presets, Custom steps, and Headless levels in `README.md`.
+
 ## 0.1.2
 
 - Updated `README.md` with badges, table of contents, and standard pub.dev sections.

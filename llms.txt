@@ -95,13 +95,13 @@ AgentRunController({
 ## Presets API (`package:agent_surface/presets.dart`)
 
 - `AssistantPillController extends ChangeNotifier` — `bool get isExpanded`, `expand()`, `collapse()`, `toggle()`.
-- `AssistantPill({controller, pillController, alignment = Alignment.bottomCenter, margin = EdgeInsets.symmetric(horizontal: 16, vertical: 14), bottomOffset = 0.0, sheetMaxHeightFactor = 0.68, showCancelButton = true, showConnectors = false, animateEntries = true, hideWhenIdle = true, stepBuilder, toolSubtitleBuilder, pillBuilder, sheetBuilder, sheetFooterBuilder, onPillTap, onRetry, onDismiss, onCancelTap, onExpandedChanged, onReasoningExpandedChanged})`
+- `AssistantPill({controller, pillController, alignment = Alignment.bottomCenter, margin = EdgeInsets.symmetric(horizontal: 16, vertical: 14), bottomOffset = 0.0, sheetMaxHeightFactor = 0.68, showCancelButton = true, showConnectors = false, animateEntries = true, hideWhenIdle = true, maxVisibleSteps = 20, visibleStepIncrement = 20, stepBuilder, toolSubtitleBuilder, pillBuilder, sheetBuilder, sheetFooterBuilder, onPillTap, onRetry, onDismiss, onCancelTap, onExpandedChanged, onReasoningExpandedChanged})`
 - `AssistantHost({required controller, required child, AgentSurfaceThemeData? theme, ...all AssistantPill params})` — wraps `child` + `AssistantPill` in `AgentRunScope` and optional `AgentSurfaceTheme`.
-- `AgentStepTimeline({controller, stepBuilder, toolSubtitleBuilder, emptyBuilder, onRetry, onReasoningExpandedChanged, expandActiveReasoning = false, showConnectors = false, animateEntries = true, spacing = 10.0})`
+- `AgentStepTimeline({controller, stepBuilder, toolSubtitleBuilder, emptyBuilder, onRetry, onReasoningExpandedChanged, expandActiveReasoning = false, showConnectors = false, animateEntries = true, spacing = 10.0, maxVisibleSteps, visibleStepIncrement = 20})`
 - `ReasoningAccordion({ReasoningStep? step, String? stepId, controller, initiallyExpanded = false, autoCollapseOnDone = true, onExpandedChanged, headerBuilder, contentBuilder})`
 - `AgentSurfaceTheme({required AgentSurfaceThemeData data, required Widget child})` — `AgentSurfaceTheme.of(context)` falls back to `.light()` / `.dark()` via `MediaQuery.platformBrightnessOf`.
 - `AgentSurfaceThemeData` — `.light(...)`, `.dark(...)`, `copyWith(...)`, `textStyle({fontSize = 14, fontWeight = FontWeight.w400, color, height, letterSpacing, tabularNumbers = false})` (`inherit: false`), `pillDecoration`, `sheetDecoration`, `runIndicatorBuilder`, `stepStatusIconBuilder`, `strings`.
-- `AgentSurfaceStrings` — `.english()`, customizable labels, plural/label builders (`thinkingLabel`, `thoughtForLabel`, `stoppedThinkingLabel`, `stepCountLabel`), semantics labels, optional `durationFormatter`.
+- `AgentSurfaceStrings` — `.english()`, customizable labels, plural/label builders (`thinkingLabel`, `thoughtForLabel`, `stoppedThinkingLabel`, `stepCountLabel`, `showEarlierStepsLabel`), semantics labels, optional `durationFormatter`.
 - Custom-painted glyphs: `AgentPulseDot`, `AgentStepStatusIcon`, `AgentChevron`, `AgentCloseGlyph`.
 
 ## Eject CLI (`bin/eject.dart`)

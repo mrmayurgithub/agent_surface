@@ -18,7 +18,7 @@ typedef AgentStepOverrideBuilder = Widget? Function(
 /// Vertical activity timeline built on [AgentTimeline.builder],
 /// [AgentStatus.builder], [AgentStepView.builder], [ReasoningAccordion], and
 /// [ToolCall.builder].
-final class AgentStepTimeline extends StatelessWidget {
+final class AgentStepTimeline extends StatefulWidget {
   const AgentStepTimeline({
     super.key,
     this.controller,
@@ -31,7 +31,16 @@ final class AgentStepTimeline extends StatelessWidget {
     this.showConnectors = false,
     this.animateEntries = true,
     this.spacing = 10.0,
-  });
+    this.maxVisibleSteps,
+    this.visibleStepIncrement = 20,
+  })  : assert(
+          maxVisibleSteps == null || maxVisibleSteps > 0,
+          'maxVisibleSteps must be null or greater than 0.',
+        ),
+        assert(
+          visibleStepIncrement > 0,
+          'visibleStepIncrement must be greater than 0.',
+        );
 
   /// Explicit controller override; falls back to [AgentRunScope.of].
   final AgentRunController? controller;
@@ -68,17 +77,50 @@ final class AgentStepTimeline extends StatelessWidget {
   /// Vertical gap between timeline items.
   final double spacing;
 
+  /// Optional cap on how many recent steps are mounted at once.
+  ///
+  /// When non-null and the run has more steps than this limit, only the latest
+  /// steps are mounted and a button is shown at the top to reveal earlier steps
+  /// in increments of [visibleStepIncrement]. Set to `null` to mount all steps.
+  final int? maxVisibleSteps;
+
+  /// Number of earlier steps revealed each time the user taps the
+  /// "Show earlier steps" button when [maxVisibleSteps] is active.
+  final int visibleStepIncrement;
+
+  @override
+  State<AgentStepTimeline> createState() => _AgentStepTimelineState();
+}
+
+final class _AgentStepTimelineState extends State<AgentStepTimeline> {
+  String? _trackedRunId;
+  int _extraVisibleSteps = 0;
+
+  void _syncRunId(String? runId) {
+    if (_trackedRunId == runId) return;
+    _trackedRunId = runId;
+    _extraVisibleSteps = 0;
+  }
+
+  void _revealMore() {
+    setState(() {
+      _extraVisibleSteps += widget.visibleStepIncrement;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AgentSurfaceTheme.of(context);
 
     return AgentTimeline.builder(
-      controller: controller,
+      controller: widget.controller,
       builder: (context, state, steps) {
+        _syncRunId(state.runId);
+
         if (steps.isEmpty) {
-          if (emptyBuilder != null) return emptyBuilder!(context);
+          if (widget.emptyBuilder != null) return widget.emptyBuilder!(context);
           return AgentStatus.builder(
-            controller: controller,
+            controller: widget.controller,
             builder: (context, liveState, _) {
               if (!liveState.isRunning) return const SizedBox.shrink();
               return ConstrainedBox(
@@ -110,12 +152,37 @@ final class AgentStepTimeline extends StatelessWidget {
           );
         }
 
+        final limit = widget.maxVisibleSteps == null
+            ? null
+            : widget.maxVisibleSteps! + _extraVisibleSteps;
+        final hiddenCount =
+            limit != null && steps.length > limit ? steps.length - limit : 0;
+        final startIndex = hiddenCount;
+        final visibleSteps =
+            hiddenCount > 0 ? steps.sublist(startIndex) : steps;
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            for (var i = 0; i < steps.length; i++)
-              _buildRowWithOptionalEntrance(context, theme, steps[i], i),
+            if (hiddenCount > 0) ...<Widget>[
+              _ShowEarlierStepsButton(
+                hiddenCount: hiddenCount,
+                nextBatch: hiddenCount < widget.visibleStepIncrement
+                    ? hiddenCount
+                    : widget.visibleStepIncrement,
+                onTap: _revealMore,
+              ),
+              SizedBox(height: widget.spacing),
+            ],
+            for (var i = 0; i < visibleSteps.length; i++)
+              _buildRowWithOptionalEntrance(
+                context,
+                theme,
+                visibleSteps[i],
+                originalIndex: startIndex + i,
+                displayIndex: i,
+              ),
           ],
         );
       },
@@ -125,31 +192,32 @@ final class AgentStepTimeline extends StatelessWidget {
   Widget _buildRowWithOptionalEntrance(
     BuildContext context,
     AgentSurfaceThemeData theme,
-    AgentStep step,
-    int index,
-  ) {
+    AgentStep step, {
+    required int originalIndex,
+    required int displayIndex,
+  }) {
     final row = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (index > 0)
-          showConnectors
+        if (displayIndex > 0)
+          widget.showConnectors
               ? Padding(
                   padding: const EdgeInsetsDirectional.only(start: 19),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Container(
                       width: 1.5,
-                      height: spacing,
+                      height: widget.spacing,
                       color: theme.borderColor,
                     ),
                   ),
                 )
-              : SizedBox(height: spacing),
-        _buildStepItem(context, step, index),
+              : SizedBox(height: widget.spacing),
+        _buildStepItem(context, step, originalIndex),
       ],
     );
-    if (!animateEntries) return row;
+    if (!widget.animateEntries) return row;
     return _AnimatedStepEntrance(
       key: ValueKey<String>('entrance_${step.id}'),
       child: row,
@@ -157,14 +225,14 @@ final class AgentStepTimeline extends StatelessWidget {
   }
 
   Widget _buildStepItem(BuildContext context, AgentStep step, int index) {
-    if (stepBuilder != null) {
+    if (widget.stepBuilder != null) {
       return AgentStepView<AgentStep>.builder(
         key: ValueKey<String>(step.id),
         stepId: step.id,
         initialStep: step,
-        controller: controller,
+        controller: widget.controller,
         builder: (context, liveStep) {
-          final custom = stepBuilder!(context, liveStep, index);
+          final custom = widget.stepBuilder!(context, liveStep, index);
           if (custom != null) return custom;
           return _buildDefaultStep(context, liveStep);
         },
@@ -178,9 +246,9 @@ final class AgentStepTimeline extends StatelessWidget {
       return ReasoningAccordion(
         key: ValueKey<String>(step.id),
         step: step,
-        controller: controller,
-        initiallyExpanded: expandActiveReasoning && step.isActive,
-        onExpandedChanged: onReasoningExpandedChanged,
+        controller: widget.controller,
+        initiallyExpanded: widget.expandActiveReasoning && step.isActive,
+        onExpandedChanged: widget.onReasoningExpandedChanged,
       );
     }
 
@@ -188,8 +256,8 @@ final class AgentStepTimeline extends StatelessWidget {
       return _ToolCallPresetTile(
         key: ValueKey<String>(step.id),
         step: step,
-        controller: controller,
-        subtitleBuilder: toolSubtitleBuilder,
+        controller: widget.controller,
+        subtitleBuilder: widget.toolSubtitleBuilder,
       );
     }
 
@@ -198,10 +266,10 @@ final class AgentStepTimeline extends StatelessWidget {
         key: ValueKey<String>(step.id),
         stepId: step.id,
         initialStep: step,
-        controller: controller,
+        controller: widget.controller,
         builder: (context, liveError) => _ErrorPresetTile(
           step: liveError,
-          onRetry: onRetry,
+          onRetry: widget.onRetry,
         ),
       );
     }
@@ -211,7 +279,7 @@ final class AgentStepTimeline extends StatelessWidget {
       key: ValueKey<String>(step.id),
       stepId: step.id,
       initialStep: step,
-      controller: controller,
+      controller: widget.controller,
       builder: (context, liveStep) {
         final theme = AgentSurfaceTheme.of(context);
         return DecoratedBox(
@@ -240,6 +308,58 @@ final class AgentStepTimeline extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+final class _ShowEarlierStepsButton extends StatelessWidget {
+  const _ShowEarlierStepsButton({
+    required this.hiddenCount,
+    required this.nextBatch,
+    required this.onTap,
+  });
+
+  final int hiddenCount;
+  final int nextBatch;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AgentSurfaceTheme.of(context);
+    final label = theme.strings.showEarlierStepsLabel(hiddenCount, nextBatch);
+
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: label,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.elevatedSurfaceColor,
+            borderRadius: BorderRadius.circular(theme.cardRadius),
+            border: Border.all(color: theme.borderColor),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Center(
+                child: Text(
+                  label,
+                  style: theme.textStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.accentColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,6 @@
 name: agent_surface
 description: 'Flutter widgets and a Dart controller for showing what an AI agent is doing: streamed reasoning, tool calls, progress and errors.'
-version: 0.1.2
+version: 0.1.3
 homepage: https://github.com/mrmayurgithub/agent_surface
 repository: https://github.com/mrmayurgithub/agent_surface
 issue_tracker: https://github.com/mrmayurgithub/agent_surface/issues
@@ -12,12 +12,12 @@ topics:
   - flutter
 
 screenshots:
-  - description: 'Presets: AssistantPill over the Basket shop with the cart badge filling.'
-    path: doc/assets/assistant_pill.png
-  - description: 'Custom steps: aisle tool cards and cream substitution step inside the sheet.'
-    path: doc/assets/custom_steps.png
-  - description: 'Headless: custom grocery workspace built on AgentRunController builders.'
-    path: doc/assets/headless_studio.png
+  - description: 'Presets, custom stepBuilder cards, and headless builders rendering the same run.'
+    path: doc/assets/layers_overview.png
+  - description: 'AssistantPill expanded sheet with parallel tool steps and a custom substitution card.'
+    path: doc/assets/presets_sheet.png
+  - description: 'AssistantPill states, ReasoningAccordion, and tool progress in dark and light themes.'
+    path: doc/assets/states_and_themes.png
 
 environment:
   sdk: ^3.6.0

@@ -77,6 +77,8 @@ final class AssistantPill extends StatefulWidget {
     this.showConnectors = false,
     this.animateEntries = true,
     this.hideWhenIdle = true,
+    this.maxVisibleSteps = 20,
+    this.visibleStepIncrement = 20,
     this.stepBuilder,
     this.toolSubtitleBuilder,
     this.pillBuilder,
@@ -117,6 +119,14 @@ final class AssistantPill extends StatefulWidget {
   /// When `true` (default), newly added timeline steps animate in.
   /// Set to `false` when bringing your own entrance animations in `stepBuilder`.
   final bool animateEntries;
+
+  /// Maximum number of recent steps mounted in the expanded sheet at once.
+  /// Defaults to `20`; earlier steps can be revealed in chunks of
+  /// [visibleStepIncrement]. Set to `null` to mount all steps.
+  final int? maxVisibleSteps;
+
+  /// Number of earlier steps revealed per tap when [maxVisibleSteps] is active.
+  final int visibleStepIncrement;
 
   /// Whether to hide the pill when [AgentRunStatus.idle].
   final bool hideWhenIdle;
@@ -659,6 +669,10 @@ final class _AssistantPillState extends State<AssistantPill>
                                                     widget.showConnectors,
                                                 animateEntries:
                                                     widget.animateEntries,
+                                                maxVisibleSteps:
+                                                    widget.maxVisibleSteps,
+                                                visibleStepIncrement: widget
+                                                    .visibleStepIncrement,
                                                 stepBuilder: widget.stepBuilder,
                                                 toolSubtitleBuilder:
                                                     widget.toolSubtitleBuilder,
@@ -728,6 +742,8 @@ final class AssistantHost extends StatelessWidget {
     this.showConnectors = false,
     this.animateEntries = true,
     this.hideWhenIdle = true,
+    this.maxVisibleSteps = 20,
+    this.visibleStepIncrement = 20,
     this.stepBuilder,
     this.toolSubtitleBuilder,
     this.pillBuilder,
@@ -753,6 +769,8 @@ final class AssistantHost extends StatelessWidget {
   final bool showConnectors;
   final bool animateEntries;
   final bool hideWhenIdle;
+  final int? maxVisibleSteps;
+  final int visibleStepIncrement;
   final AgentStepOverrideBuilder? stepBuilder;
   final Widget? Function(BuildContext context, ToolCallStep step)?
       toolSubtitleBuilder;
@@ -785,6 +803,8 @@ final class AssistantHost extends StatelessWidget {
             showConnectors: showConnectors,
             animateEntries: animateEntries,
             hideWhenIdle: hideWhenIdle,
+            maxVisibleSteps: maxVisibleSteps,
+            visibleStepIncrement: visibleStepIncrement,
             stepBuilder: stepBuilder,
             toolSubtitleBuilder: toolSubtitleBuilder,
             pillBuilder: pillBuilder,
@@ -1031,7 +1051,7 @@ final class _DefaultPillChrome extends StatelessWidget {
   }
 }
 
-final class _DefaultExpandedSheet extends StatelessWidget {
+final class _DefaultExpandedSheet extends StatefulWidget {
   const _DefaultExpandedSheet({
     required this.controller,
     required this.state,
@@ -1039,6 +1059,8 @@ final class _DefaultExpandedSheet extends StatelessWidget {
     required this.showCancelButton,
     required this.showConnectors,
     required this.animateEntries,
+    required this.maxVisibleSteps,
+    required this.visibleStepIncrement,
     required this.onCollapse,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -1057,6 +1079,8 @@ final class _DefaultExpandedSheet extends StatelessWidget {
   final bool showCancelButton;
   final bool showConnectors;
   final bool animateEntries;
+  final int? maxVisibleSteps;
+  final int visibleStepIncrement;
   final VoidCallback onCollapse;
   final GestureDragUpdateCallback onDragUpdate;
   final GestureDragEndCallback onDragEnd;
@@ -1070,7 +1094,86 @@ final class _DefaultExpandedSheet extends StatelessWidget {
   final ValueChanged<bool>? onReasoningExpandedChanged;
 
   @override
+  State<_DefaultExpandedSheet> createState() => _DefaultExpandedSheetState();
+}
+
+final class _DefaultExpandedSheetState extends State<_DefaultExpandedSheet> {
+  final ScrollController _scrollController = ScrollController();
+  int _lastStepCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastStepCount = widget.controller.state.steps.length;
+    widget.controller.addStructureListener(_handleStructureChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _DefaultExpandedSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeStructureListener(_handleStructureChanged);
+      _lastStepCount = widget.controller.state.steps.length;
+      widget.controller.addStructureListener(_handleStructureChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeStructureListener(_handleStructureChanged);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _handleStructureChanged() {
+    final newCount = widget.controller.state.steps.length;
+    final appended = newCount > _lastStepCount;
+    _lastStepCount = newCount;
+    if (!appended || !mounted) return;
+
+    // Only auto-scroll if the user is already near the bottom of the list.
+    final shouldFollow = !_scrollController.hasClients ||
+        (_scrollController.position.maxScrollExtent -
+                _scrollController.position.pixels) <=
+            48.0;
+    if (!shouldFollow) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (target <= _scrollController.position.pixels) return;
+      final reduceMotion =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (reduceMotion) {
+        _scrollController.jumpTo(target);
+      } else {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final state = widget.state;
+    final bottomSafeInset = widget.bottomSafeInset;
+    final showCancelButton = widget.showCancelButton;
+    final showConnectors = widget.showConnectors;
+    final animateEntries = widget.animateEntries;
+    final onCollapse = widget.onCollapse;
+    final onDragUpdate = widget.onDragUpdate;
+    final onDragEnd = widget.onDragEnd;
+    final onDragCancel = widget.onDragCancel;
+    final stepBuilder = widget.stepBuilder;
+    final toolSubtitleBuilder = widget.toolSubtitleBuilder;
+    final footerBuilder = widget.footerBuilder;
+    final onRetry = widget.onRetry;
+    final onCancelTap = widget.onCancelTap;
+    final onReasoningExpandedChanged = widget.onReasoningExpandedChanged;
     final theme = AgentSurfaceTheme.of(context);
     final isRunning = state.isRunning;
     final statusColor = switch (state.status) {
@@ -1252,6 +1355,7 @@ final class _DefaultExpandedSheet extends StatelessWidget {
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
               child: SingleChildScrollView(
+                controller: _scrollController,
                 padding: EdgeInsets.fromLTRB(
                   16,
                   14,
@@ -1265,6 +1369,8 @@ final class _DefaultExpandedSheet extends StatelessWidget {
                   onRetry: onRetry,
                   showConnectors: showConnectors,
                   animateEntries: animateEntries,
+                  maxVisibleSteps: widget.maxVisibleSteps,
+                  visibleStepIncrement: widget.visibleStepIncrement,
                   onReasoningExpandedChanged: onReasoningExpandedChanged,
                 ),
               ),

@@ -47,6 +47,7 @@ final class AgentSurfaceStrings {
     this.thoughtForLabel = _defaultThoughtForLabel,
     this.stoppedThinkingLabel = _defaultStoppedThinkingLabel,
     this.stepCountLabel = _defaultStepCountLabel,
+    this.showEarlierStepsLabel = _defaultShowEarlierStepsLabel,
     this.durationFormatter,
   });
 
@@ -69,6 +70,7 @@ final class AgentSurfaceStrings {
   final String Function(String formattedElapsed, String? summary) thoughtForLabel;
   final String Function(String formattedElapsed) stoppedThinkingLabel;
   final String Function(int count) stepCountLabel;
+  final String Function(int hiddenCount, int nextBatch) showEarlierStepsLabel;
 
   /// Optional custom/localized duration formatter used by the presets.
   final AgentDurationFormatter? durationFormatter;
@@ -88,6 +90,13 @@ final class AgentSurfaceStrings {
 
   static String _defaultStepCountLabel(int count) =>
       '$count ${count == 1 ? 'step' : 'steps'}';
+
+  static String _defaultShowEarlierStepsLabel(int hiddenCount, int nextBatch) {
+    if (nextBatch >= hiddenCount) {
+      return 'Show $hiddenCount earlier ${hiddenCount == 1 ? 'step' : 'steps'}';
+    }
+    return 'Show $nextBatch earlier ($hiddenCount hidden)';
+  }
 }
 
 /// Design tokens for `agent_surface` presets.

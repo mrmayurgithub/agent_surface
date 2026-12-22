@@ -24,12 +24,8 @@ Flutter widgets and a Dart controller for showing streaming AI agent runs: reaso
 `agent_surface` renders active agent runs from events you push from any model, SDK, or backend. It is split into three libraries: a Dart-only controller (`core.dart`), unstyled builders (`headless.dart`), and ready-to-use widgets (`presets.dart`) built on `package:flutter/widgets.dart` with no Material or Cupertino imports.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/agent_surface_showcase.gif" alt="agent_surface Basket grocery demo" width="280" />
+  <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/agent_surface_hero.gif" alt="agent_surface streaming run demo" width="680" />
 </p>
-
-| Floating pill | Custom steps (`stepBuilder`) | Headless builders |
-| :---: | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/assistant_pill.png" alt="AssistantPill over Basket shop" width="190" /> | <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/custom_steps.png" alt="Custom aisle tool cards and substitution step" width="190" /> | <img src="https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/headless_studio.png" alt="Headless grocery workspace" width="190" /> |
 
 ## Getting started
 
@@ -111,12 +107,21 @@ class _DemoState extends State<Demo> {
 
 `package:agent_surface/agent_surface.dart` exports all three.
 
+One `AgentRunController` drives three levels of UI control:
+
+- **1. Presets (`presets.dart`):** Drop in `AssistantHost` for a ready-made floating pill, expandable bottom sheet, thinking accordion, and tool rows.
+- **2. Custom steps (`stepBuilder`):** Keep the preset pill, sheet, and animations, and replace only specific step cards with your own widgets.
+- **3. Headless (`headless.dart`):** Skip the pill and sheet completely; use `AgentStatus`, `AgentTimeline`, `ReasoningStream`, and `ToolCall` builders to draw your own layout.
+
+![Presets, Custom steps, and Headless layers rendering the same run](https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/layers_overview.png)
+
 ### Key patterns
 
 - **Granular rebuilds:** Subscribe separately to structure, status, or a single step (`addStepListener`). Set `reasoningCoalesceInterval` to batch fast token streams and call `flushReasoning()` to publish immediately.
 - **Event streams:** Use `controller.bindEvents(stream, failOnUnexpectedClose: true)` with the 14-variant sealed `AgentEvent` protocol for generation-isolated streaming and automatic EOF finalization.
 - **Cancellation and retry:** Pass `runId` to ignore stale async updates, use `onCancel` to abort external requests, and call `resumeRun()` to retry failed or cancelled runs in place.
 - **Customization:** Configure `AgentSurfaceThemeData` and `AgentSurfaceStrings`, override individual preset slots (`stepBuilder`, `toolSubtitleBuilder`, `pillBuilder`, `sheetBuilder`, `sheetFooterBuilder`), subclass `AgentStep`, or compose directly with `headless.dart`.
+- **Large runs and scrolling:** `AssistantPill` and `AssistantHost` window the expanded sheet to the latest 20 steps by default (`maxVisibleSteps`, `visibleStepIncrement`) with a "Show earlier steps" control and bottom-pinned auto-scroll that yields to manual scrolling.
 - **Platform behavior:** Handles Reduce Motion, pauses elapsed timers under `TickerMode`, sets modal `FocusScope` and `BlockSemantics`, supports RTL and keyboard insets, and wraps `AssistantPill` in `PopScope` and `BackButtonListener`.
 
 ## Ejecting preset source

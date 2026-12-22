@@ -656,5 +656,135 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'AgentStepTimeline windows 120 steps, reveals chunks, preserves indices, and resets on new run',
+      (tester) async {
+        final controller = AgentRunController();
+        addTearDown(() async => controller.dispose());
+
+        final runId = controller.startRun();
+        for (var i = 0; i < 120; i++) {
+          final id = controller.startToolCall(
+            name: 'tool_$i',
+            label: 'Step $i',
+            runId: runId,
+          );
+          controller.finishToolCall(id, runId: runId);
+        }
+        controller.completeRun(headline: '120 steps done', runId: runId);
+
+        final seenIndices = <int>{};
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: SingleChildScrollView(
+              child: AgentStepTimeline(
+                controller: controller,
+                maxVisibleSteps: 10,
+                visibleStepIncrement: 10,
+                animateEntries: false,
+                stepBuilder: (context, step, index) {
+                  seenIndices.add(index);
+                  return Text('idx:$index:${step.displayLabel}');
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Only the latest 10 steps (110..119) are mounted initially.
+        expect(find.text('idx:119:Step 119'), findsOneWidget);
+        expect(find.text('idx:110:Step 110'), findsOneWidget);
+        expect(find.text('idx:109:Step 109'), findsNothing);
+        expect(seenIndices.contains(119), isTrue);
+        expect(seenIndices.contains(0), isFalse);
+        expect(find.text('Show 10 earlier (110 hidden)'), findsOneWidget);
+
+        // Reveal one more chunk -> steps 100..119 mounted.
+        await tester.tap(find.text('Show 10 earlier (110 hidden)'));
+        await tester.pump();
+        expect(find.text('idx:100:Step 100'), findsOneWidget);
+        expect(find.text('idx:99:Step 99'), findsNothing);
+        expect(find.text('Show 10 earlier (100 hidden)'), findsOneWidget);
+
+        // Starting a new run resets expansion back to the default window.
+        final run2 = controller.startRun();
+        for (var i = 0; i < 15; i++) {
+          final id = controller.startToolCall(
+            name: 'run2_$i',
+            label: 'Run2 $i',
+            runId: run2,
+          );
+          controller.finishToolCall(id, runId: run2);
+        }
+        controller.completeRun(headline: 'Run 2 done', runId: run2);
+        await tester.pump();
+
+        expect(find.text('idx:14:Run2 14'), findsOneWidget);
+        expect(find.text('idx:5:Run2 5'), findsOneWidget);
+        expect(find.text('idx:4:Run2 4'), findsNothing);
+        expect(find.text('Show 5 earlier steps'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AssistantHost defaults to windowing 100+ steps and auto-scrolls without error',
+      (tester) async {
+        final controller = AgentRunController();
+        final pillController = AssistantPillController();
+        addTearDown(() async {
+          pillController.dispose();
+          await controller.dispose();
+        });
+
+        final runId = controller.startRun(headline: 'Running batch…');
+        for (var i = 0; i < 60; i++) {
+          final id = controller.startToolCall(
+            name: 'batch_$i',
+            label: 'Batch tool $i',
+            runId: runId,
+          );
+          controller.finishToolCall(id, runId: runId);
+        }
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: AssistantHost(
+              controller: controller,
+              pillController: pillController,
+              animateEntries: false,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+
+        pillController.expand();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        // Default maxVisibleSteps is 20 -> 40 earlier steps hidden.
+        expect(find.text('Show 20 earlier (40 hidden)'), findsOneWidget);
+        expect(find.text('Batch tool 59'), findsOneWidget);
+        expect(find.text('Batch tool 0'), findsNothing);
+
+        // Appending another step while expanded triggers auto-scroll cleanly.
+        final extra = controller.startToolCall(
+          name: 'batch_60',
+          label: 'Batch tool 60',
+          runId: runId,
+        );
+        controller.finishToolCall(extra, runId: runId);
+        controller.completeRun(headline: 'Done', runId: runId);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Batch tool 60'), findsOneWidget);
+        expect(find.text('Show 20 earlier (41 hidden)'), findsOneWidget);
+      },
+    );
   });
 }
