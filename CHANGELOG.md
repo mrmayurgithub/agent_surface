@@ -1,3 +1,7 @@
+## 0.1.2
+
+- Updated `README.md` with badges, table of contents, and standard pub.dev sections.
+
 ## 0.1.1
 
 - Tightened `README.md` with `flutter pub add agent_surface` install instructions and absolute image URLs so the showcase GIF and screenshots render on pub.dev.
