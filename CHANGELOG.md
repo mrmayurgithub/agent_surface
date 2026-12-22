@@ -1,3 +1,7 @@
+## 0.1.1
+
+- Tightened `README.md` with `flutter pub add agent_surface` install instructions and absolute image URLs so the showcase GIF and screenshots render on pub.dev.
+
 ## 0.1.0
 
 - Initial release of `agent_surface` 0.1.0.

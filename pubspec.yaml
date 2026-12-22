@@ -1,6 +1,6 @@
 name: agent_surface
 description: 'Flutter widgets and a Dart controller for showing what an AI agent is doing: streamed reasoning, tool calls, progress and errors.'
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/mrmayurgithub/agent_surface
 repository: https://github.com/mrmayurgithub/agent_surface
 issue_tracker: https://github.com/mrmayurgithub/agent_surface/issues
