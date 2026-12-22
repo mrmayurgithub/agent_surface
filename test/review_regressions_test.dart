@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agent_surface/presets.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -784,6 +785,265 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Batch tool 60'), findsOneWidget);
         expect(find.text('Show 20 earlier (41 hidden)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Expanded sheet opens at latest step, follows content growth, stops on scroll up, and pins window start',
+      (tester) async {
+        final controller = AgentRunController();
+        final pillController = AssistantPillController();
+        addTearDown(() async {
+          pillController.dispose();
+          await controller.dispose();
+        });
+
+        final runId = controller.startRun(headline: 'Working…');
+        for (var i = 0; i < 24; i++) {
+          final id = controller.startToolCall(
+            name: 't_$i',
+            label: 'Step $i',
+            runId: runId,
+          );
+          controller.finishToolCall(id, runId: runId);
+        }
+        final reasoningId = controller.startReasoning(
+          summary: 'Live reasoning',
+          runId: runId,
+        );
+        controller.appendReasoning('Line 1\n', id: reasoningId, runId: runId);
+
+        await tester.pumpWidget(
+          _bareHost(
+            AssistantHost(
+              controller: controller,
+              pillController: pillController,
+              animateEntries: false,
+              stepBuilder: (context, step, index) {
+                if (step is ReasoningStep) {
+                  return ReasoningAccordion(
+                    key: ValueKey<String>(step.id),
+                    step: step,
+                    initiallyExpanded: true,
+                    autoCollapseOnDone: false,
+                  );
+                }
+                return null;
+              },
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+
+        // 1) Opens scrolled to the latest step (bottom of scrollable sheet).
+        pillController.expand();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        final scrollView = tester.widget<SingleChildScrollView>(
+          find.byType(SingleChildScrollView),
+        );
+        final scrollCtrl = scrollView.controller!;
+        expect(scrollCtrl.position.maxScrollExtent, greaterThan(0));
+        expect(
+          scrollCtrl.position.pixels,
+          closeTo(scrollCtrl.position.maxScrollExtent, 1.0),
+        );
+
+        // 2) Follows as streaming reasoning content grows without new steps.
+        final extentBeforeGrowth = scrollCtrl.position.maxScrollExtent;
+        controller.appendReasoning(
+          List<String>.generate(12, (i) => 'Streaming line $i').join('\n'),
+          id: reasoningId,
+          runId: runId,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+
+        expect(
+          scrollCtrl.position.maxScrollExtent,
+          greaterThan(extentBeforeGrowth),
+        );
+        expect(
+          scrollCtrl.position.pixels,
+          closeTo(scrollCtrl.position.maxScrollExtent, 1.0),
+        );
+
+        // 3) User scrolls up -> stops following AND pins the 20-step window start.
+        await tester.drag(
+          find.byType(SingleChildScrollView),
+          const Offset(0, 400),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final pausedOffset = scrollCtrl.position.pixels;
+        expect(pausedOffset, lessThan(scrollCtrl.position.maxScrollExtent - 60));
+
+        // Step 5 is the oldest visible step in the 20-step window (25 total -> 5..24).
+        expect(find.text('Step 5'), findsOneWidget);
+        final step5YBefore = tester.getTopLeft(find.text('Step 5')).dy;
+
+        // Append 3 new steps while user is scrolled up reading earlier steps.
+        for (var i = 25; i < 28; i++) {
+          final id = controller.startToolCall(
+            name: 't_$i',
+            label: 'Step $i',
+            runId: runId,
+          );
+          controller.finishToolCall(id, runId: runId);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Scroll position did not jump to bottom, and Step 5 stayed pinned in place.
+        expect(scrollCtrl.position.pixels, closeTo(pausedOffset, 1.0));
+        expect(find.text('Step 5'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Step 5')).dy,
+          closeTo(step5YBefore, 1.0),
+        );
+
+        controller.cancelRun();
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'Preset controls are keyboard focusable and activatable with Enter/Space',
+      (tester) async {
+        final controller = AgentRunController();
+        final pillController = AssistantPillController();
+        var retried = false;
+        addTearDown(() async {
+          pillController.dispose();
+          await controller.dispose();
+        });
+
+        final runId = controller.startRun(headline: 'Running tasks');
+        for (var i = 0; i < 22; i++) {
+          final id = controller.startToolCall(
+            name: 't_$i',
+            label: 'Task $i',
+            runId: runId,
+          );
+          controller.finishToolCall(id, runId: runId);
+        }
+        final reasoningId = controller.startReasoning(
+          summary: 'Inspecting plan',
+          runId: runId,
+        );
+        controller.appendReasoning(
+          'Detailed keyboard test reasoning body.',
+          id: reasoningId,
+          runId: runId,
+        );
+
+        await tester.pumpWidget(
+          _bareHost(
+            AssistantHost(
+              controller: controller,
+              pillController: pillController,
+              animateEntries: false,
+              onRetry: () => retried = true,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        // 1) Activate collapsed pill with keyboard Enter -> expands sheet.
+        final pillFocus = Focus.of(
+          tester.element(find.text('Running tasks')),
+        );
+        pillFocus.requestFocus();
+        await tester.pump();
+        expect(pillFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(pillController.isExpanded, isTrue);
+
+        // 2) Activate ReasoningAccordion header with Space -> expands content.
+        final accordionHeader = find.textContaining('Inspecting plan');
+        final accordionFocus = Focus.of(tester.element(accordionHeader));
+        accordionFocus.requestFocus();
+        await tester.pump();
+        expect(accordionFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.text('Detailed keyboard test reasoning body.'), findsOneWidget);
+
+        // 3) Activate "Show earlier steps" button with Enter -> reveals hidden steps.
+        final showEarlierFinder = find.text('Show 3 earlier steps');
+        expect(showEarlierFinder, findsOneWidget);
+        final showEarlierFocus = Focus.of(tester.element(showEarlierFinder));
+        showEarlierFocus.requestFocus();
+        await tester.pump();
+        expect(showEarlierFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(find.text('Task 0'), findsOneWidget);
+
+        // 4) Activate Stop button with Enter -> cancels run.
+        final stopFocus = Focus.of(tester.element(find.text('Stop')));
+        stopFocus.requestFocus();
+        await tester.pump();
+        expect(stopFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(controller.state.status, AgentRunStatus.cancelled);
+
+        // 5) Activate Retry button on a recoverable ErrorStep with Space.
+        final run2 = controller.startRun(headline: 'Run 2');
+        controller.failRun('Temporary failure', runId: run2);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final retryFocus = Focus.of(tester.element(find.text('Retry')));
+        retryFocus.requestFocus();
+        await tester.pump();
+        expect(retryFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(retried, isTrue);
+
+        // 6) Activate Collapse button with Enter -> collapses sheet.
+        final collapseFinder = find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.label == 'Collapse agent activity sheet',
+        );
+        final collapseFocus = Focus.of(
+          tester.element(
+            find.descendant(
+              of: collapseFinder,
+              matching: find.byType(AgentChevron),
+            ),
+          ),
+        );
+        collapseFocus.requestFocus();
+        await tester.pump();
+        expect(collapseFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(pillController.isExpanded, isFalse);
+
+        // 7) Activate Dismiss button on terminal pill with Enter -> resets to idle.
+        await tester.pump(const Duration(milliseconds: 250));
+        final dismissFocus = Focus.of(
+          tester.element(find.byType(AgentCloseGlyph)),
+        );
+        dismissFocus.requestFocus();
+        await tester.pump();
+        expect(dismissFocus.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(controller.state.isIdle, isTrue);
       },
     );
   });

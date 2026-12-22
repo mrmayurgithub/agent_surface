@@ -1,6 +1,6 @@
 ---
 name: agent_surface
-description: Build Flutter agent activity UI with agent_surface v0.1.0. Use when adding streaming reasoning, parallel tool progress, custom steps, or an assistant activity overlay; choose the least-custom layer that meets the product need.
+description: Build Flutter agent activity UI with agent_surface v0.1.5. Use when adding streaming reasoning, parallel tool progress, custom steps, or an assistant activity overlay; choose the least-custom layer that meets the product need.
 ---
 
 # agent_surface
@@ -54,9 +54,12 @@ first.
 
 Create one controller for the surface that owns a run and dispose it with the
 owning `State` or notifier. `onCancel` fires on `cancelRun()` and when
-`startRun()` supersedes an active run — use it to abort the matching network or
-model request. Pass the returned `runId` to asynchronous mutations so stale
-work cannot update a superseded run.
+`startRun()` supersedes an active run — it does not run on `dispose()`,
+`reset()`, `completeRun()`, or `failRun()`, so abort any in-flight network or
+model requests yourself before calling `dispose()` or `reset()`. Pass the
+returned `runId` to asynchronous mutations so stale work cannot update a
+superseded run. Preset error and tool tiles render `error.toString()` directly,
+so pass user-safe errors to `failRun` and `failToolCall`.
 
 ```dart
 final controller = AgentRunController(
@@ -144,13 +147,16 @@ Widget buildHost({
 ```
 
 Use `AgentSurfaceStrings(...)` (including `durationFormatter`) to localize
-labels, duration units, and semantic strings; use
-`AgentSurfaceThemeData.light` or `.dark` for tokens, `pillDecoration` /
-`sheetDecoration` for custom surfaces, and `runIndicatorBuilder` /
-`stepStatusIconBuilder` to replace indicators and status icons across presets.
-Pass `toolSubtitleBuilder` for a one-line `ToolCallStep.result` summary, or
-`animateEntries: false` when your `stepBuilder` supplies its own entrance
-motion.
+preset labels, duration units, and semantic strings; `AgentSurfaceStrings` does
+not localize automatic headlines, so pass `AgentRunController(headlineFormatter: ...)`
+alongside it. Use `AgentSurfaceThemeData.light` or `.dark` for tokens,
+`pillDecoration` / `sheetDecoration` for custom surfaces, and
+`runIndicatorBuilder` / `stepStatusIconBuilder` to replace indicators and
+status icons across presets. Pass `toolSubtitleBuilder` for a one-line
+`ToolCallStep.result` summary, or `animateEntries: false` when your
+`stepBuilder` supplies its own entrance motion. Preset controls are keyboard
+focusable and activatable; status changes are not announced as screen-reader
+live regions.
 
 ## Custom step types
 
@@ -162,7 +168,9 @@ render via `AssistantHost.stepBuilder` or `AgentStepView<T>.builder`.
 
 Note: `completeRun()` finalizes still-active custom steps by calling
 `markCancelled(now)`. Update custom steps to `StepStatus.done` via `updateStep`
-before calling `completeRun()`.
+before calling `completeRun()`. `AgentRunController` does not transition to
+run-level `AgentRunStatus.waitingForUser`; represent paused states on custom
+steps with `StepStatus.waitingForUser`.
 
 ```dart
 final class ApprovalStep extends AgentStep {

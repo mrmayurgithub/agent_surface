@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../headless.dart';
@@ -33,6 +36,7 @@ final class AgentStepTimeline extends StatefulWidget {
     this.spacing = 10.0,
     this.maxVisibleSteps,
     this.visibleStepIncrement = 20,
+    this.pinWindowStart = false,
   })  : assert(
           maxVisibleSteps == null || maxVisibleSteps > 0,
           'maxVisibleSteps must be null or greater than 0.',
@@ -88,18 +92,37 @@ final class AgentStepTimeline extends StatefulWidget {
   /// "Show earlier steps" button when [maxVisibleSteps] is active.
   final int visibleStepIncrement;
 
+  /// When `true` and [maxVisibleSteps] is active, appending new steps keeps the
+  /// first currently visible step pinned instead of dropping it from the top.
+  final bool pinWindowStart;
+
   @override
   State<AgentStepTimeline> createState() => _AgentStepTimelineState();
 }
 
 final class _AgentStepTimelineState extends State<AgentStepTimeline> {
   String? _trackedRunId;
+  int _lastStepCount = 0;
   int _extraVisibleSteps = 0;
 
-  void _syncRunId(String? runId) {
-    if (_trackedRunId == runId) return;
-    _trackedRunId = runId;
-    _extraVisibleSteps = 0;
+  void _syncWindow(String? runId, int stepCount) {
+    if (_trackedRunId != runId) {
+      _trackedRunId = runId;
+      _lastStepCount = stepCount;
+      _extraVisibleSteps = 0;
+      return;
+    }
+    if (widget.pinWindowStart &&
+        widget.maxVisibleSteps != null &&
+        stepCount > _lastStepCount) {
+      final prevLimit = widget.maxVisibleSteps! + _extraVisibleSteps;
+      final prevStart = math.max(0, _lastStepCount - prevLimit);
+      final rawStart = stepCount - prevLimit;
+      if (rawStart > prevStart) {
+        _extraVisibleSteps += rawStart - prevStart;
+      }
+    }
+    _lastStepCount = stepCount;
   }
 
   void _revealMore() {
@@ -115,7 +138,7 @@ final class _AgentStepTimelineState extends State<AgentStepTimeline> {
     return AgentTimeline.builder(
       controller: widget.controller,
       builder: (context, state, steps) {
-        _syncRunId(state.runId);
+        _syncWindow(state.runId, steps.length);
 
         if (steps.isEmpty) {
           if (widget.emptyBuilder != null) return widget.emptyBuilder!(context);
@@ -328,32 +351,28 @@ final class _ShowEarlierStepsButton extends StatelessWidget {
     final theme = AgentSurfaceTheme.of(context);
     final label = theme.strings.showEarlierStepsLabel(hiddenCount, nextBatch);
 
-    return Semantics(
-      button: true,
-      excludeSemantics: true,
+    return _TimelineFocusableAction(
       label: label,
+      borderRadius: BorderRadius.circular(theme.cardRadius),
+      focusColor: theme.accentColor,
       onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.elevatedSurfaceColor,
-            borderRadius: BorderRadius.circular(theme.cardRadius),
-            border: Border.all(color: theme.borderColor),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              child: Center(
-                child: Text(
-                  label,
-                  style: theme.textStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.accentColor,
-                  ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.elevatedSurfaceColor,
+          borderRadius: BorderRadius.circular(theme.cardRadius),
+          border: Border.all(color: theme.borderColor),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Center(
+              child: Text(
+                label,
+                style: theme.textStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: theme.accentColor,
                 ),
               ),
             ),
@@ -607,36 +626,32 @@ final class _ErrorPresetTile extends StatelessWidget {
             ),
             if (step.recoverable && onRetry != null) ...<Widget>[
               const SizedBox(width: 8),
-              Semantics(
-                button: true,
-                excludeSemantics: true,
+              _TimelineFocusableAction(
                 label: theme.strings.retryRunSemanticsLabel,
-                onTap: onRetry,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onRetry,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.errorColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          theme.strings.retry,
-                          style: theme.textStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: theme.errorColor,
-                          ),
+                borderRadius: BorderRadius.circular(999),
+                focusColor: theme.errorColor,
+                onTap: onRetry!,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.errorColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        theme.strings.retry,
+                        style: theme.textStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: theme.errorColor,
                         ),
                       ),
                     ),
@@ -645,6 +660,82 @@ final class _ErrorPresetTile extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _TimelineFocusableAction extends StatefulWidget {
+  const _TimelineFocusableAction({
+    required this.label,
+    required this.borderRadius,
+    required this.focusColor,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final BorderRadius borderRadius;
+  final Color focusColor;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_TimelineFocusableAction> createState() =>
+      _TimelineFocusableActionState();
+}
+
+final class _TimelineFocusableActionState
+    extends State<_TimelineFocusableAction> {
+  static const Map<ShortcutActivator, Intent> _shortcuts =
+      <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: widget.label,
+      onTap: widget.onTap,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        shortcuts: _shortcuts,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        onShowFocusHighlight: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: _focused
+                ? BoxDecoration(
+                    borderRadius: widget.borderRadius,
+                    border: Border.all(color: widget.focusColor, width: 2),
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
+          ),
         ),
       ),
     );

@@ -1,3 +1,9 @@
+## 0.1.5
+
+- Updated the expanded preset sheet to open at the latest step, follow content growth while pinned to the bottom, and keep visible steps pinned when scrolled up (`AgentStepTimeline.pinWindowStart`).
+- Made all preset controls (pill, dismiss, stop, collapse, "Show earlier steps", retry, and reasoning accordion header) keyboard focusable and activatable with Enter/Space.
+- Added an `AgentEvent` + `bindEvents` example to `README.md` and clarified lifecycle, localization, error display, and accessibility notes in `README.md`, `SKILL.md`, and `llms.txt`.
+
 ## 0.1.4
 
 - Removed the `pubspec.yaml` `screenshots:` sidebar gallery box so visuals render only inline in `README.md`.

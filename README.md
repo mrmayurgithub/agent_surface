@@ -115,14 +115,30 @@ One `AgentRunController` drives three levels of UI control:
 
 ![Presets, Custom steps, and Headless layers rendering the same run](https://raw.githubusercontent.com/mrmayurgithub/agent_surface/main/doc/assets/layers_overview.png)
 
+### Streaming with `AgentEvent`
+
+For event-driven backends or SDK streams, bind a `Stream<AgentEvent>` directly:
+
+```dart
+final events = Stream<AgentEvent>.fromIterable(const <AgentEvent>[
+  RunStartedEvent(),
+  ReasoningDeltaEvent('Checking dairy and produce…'),
+  ToolCallStartedEvent(id: 'dairy', name: 'search_dairy', label: 'Checking dairy…'),
+  ToolCallFinishedEvent('dairy', result: 'Paneer 400 g'),
+  RunCompletedEvent(headline: 'Cart ready'),
+]);
+
+controller.bindEvents(events, failOnUnexpectedClose: true);
+```
+
 ### Key patterns
 
 - **Granular rebuilds:** Subscribe separately to structure, status, or a single step (`addStepListener`). Set `reasoningCoalesceInterval` to batch fast token streams and call `flushReasoning()` to publish immediately.
-- **Event streams:** Use `controller.bindEvents(stream, failOnUnexpectedClose: true)` with the 14-variant sealed `AgentEvent` protocol for generation-isolated streaming and automatic EOF finalization.
-- **Cancellation and retry:** Pass `runId` to ignore stale async updates, use `onCancel` to abort external requests, and call `resumeRun()` to retry failed or cancelled runs in place.
-- **Customization:** Configure `AgentSurfaceThemeData` and `AgentSurfaceStrings`, override individual preset slots (`stepBuilder`, `toolSubtitleBuilder`, `pillBuilder`, `sheetBuilder`, `sheetFooterBuilder`), subclass `AgentStep`, or compose directly with `headless.dart`.
-- **Large runs and scrolling:** `AssistantPill` and `AssistantHost` window the expanded sheet to the latest 20 steps by default (`maxVisibleSteps`, `visibleStepIncrement`) with a "Show earlier steps" control and bottom-pinned auto-scroll that yields to manual scrolling.
-- **Platform behavior:** Handles Reduce Motion, pauses elapsed timers under `TickerMode`, sets modal `FocusScope` and `BlockSemantics`, supports RTL and keyboard insets, and wraps `AssistantPill` in `PopScope` and `BackButtonListener`.
+- **Event streams:** `bindEvents` isolates events by generation and finalizes the run on EOF (`failOnUnexpectedClose: true` fails with `STREAM_CLOSED`).
+- **Cancellation, errors, and retry:** Pass `runId` to ignore stale async updates and call `resumeRun()` to retry failed or cancelled runs in place. `onCancel` fires on `cancelRun()` and superseding `startRun()`, not on `dispose()`, `reset()`, `completeRun()`, or `failRun()`, so abort in-flight requests yourself before `dispose()` or `reset()`. Presets display `error.toString()` to end users, so pass user-safe errors to `failRun` and `failToolCall`.
+- **Customization and localization:** Configure `AgentSurfaceThemeData` and `AgentSurfaceStrings` (pair with `AgentRunController(headlineFormatter: ...)` to localize automatic headlines), override preset slots (`stepBuilder`, `toolSubtitleBuilder`, `pillBuilder`, `sheetBuilder`, `sheetFooterBuilder`), subclass `AgentStep` (custom steps can use `StepStatus.waitingForUser`; `AgentRunController` does not set run-level `AgentRunStatus.waitingForUser`), or compose directly with `headless.dart`.
+- **Large runs and scrolling:** `AssistantPill` and `AssistantHost` window the expanded sheet to the latest 20 steps by default (`maxVisibleSteps`, `visibleStepIncrement`) with a "Show earlier steps" control. The sheet opens at the latest step, follows content growth while pinned to the bottom, and stops following without shifting visible steps when the user scrolls up.
+- **Platform behavior:** Handles Reduce Motion, pauses elapsed timers under `TickerMode`, makes preset controls keyboard focusable and activatable, sets modal `FocusScope` and `BlockSemantics`, supports RTL and keyboard insets, and wraps `AssistantPill` in `PopScope` and `BackButtonListener`. Status changes are not announced as screen-reader live regions.
 
 ## Ejecting preset source
 

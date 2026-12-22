@@ -1,6 +1,6 @@
 # agent_surface
 
-> Flutter widgets and a pure-Dart controller (v0.1.0) for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery. Works with any model, SDK, or backend.
+> Flutter widgets and a pure-Dart controller (v0.1.5) for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery. Works with any model, SDK, or backend.
 
 Flutter >= 3.27.0 · Dart >= 3.6.0 · only third-party Dart dependency: `meta`.
 
@@ -17,7 +17,7 @@ Verified by `test/layer_boundaries_test.dart`:
 - **4 granular listener channels** on `AgentRunController`: `addListener` (all transitions), `addStructureListener` (run start/reset, step added, `resumeRun` error removal, step runtime-type replacement), `addStatusListener` (status, headline, timing, error), `addStepListener(stepId, ...)` (single-step updates). High-frequency `appendReasoning` deltas on an existing step never notify structure or status listeners.
 - **Run-ID isolation:** every mutation accepts an optional `runId`; stale updates for cancelled or superseded runs are dropped. `bindEvents` uses generation tokens and auto-detaches on `startRun`, `resumeRun`, `cancelRun`, `reset`, `applyEvent(RunStartedEvent(...))`, and `dispose`.
 - **Coalescing:** `reasoningCoalesceInterval` batches `appendReasoning` deltas into bounded snapshots; `flushReasoning()` publishes immediately.
-- **Motion, timers, accessibility:** presets read `MediaQuery.maybeDisableAnimationsOf`; `AgentStatus`, `ReasoningStream`, and `ToolCall` pause elapsed timers when `TickerMode.valuesOf(context).enabled` is `false`; `AssistantPill` wraps its own overlay subtree in `PopScope` + `BackButtonListener` (when an ancestor `Router` has a `backButtonDispatcher`), `FocusScope`, `BlockSemantics`, and `Semantics(scopesRoute: true)`.
+- **Motion, timers, accessibility:** presets read `MediaQuery.maybeDisableAnimationsOf`; `AgentStatus`, `ReasoningStream`, and `ToolCall` pause elapsed timers when `TickerMode.valuesOf(context).enabled` is `false`; preset controls are keyboard focusable and activatable; `AssistantPill` wraps its own overlay subtree in `PopScope` + `BackButtonListener` (when an ancestor `Router` has a `backButtonDispatcher`), `FocusScope`, `BlockSemantics`, and `Semantics(scopesRoute: true)`. Status changes are not announced as screen-reader live regions.
 
 ## Core API (`package:agent_surface/core.dart`)
 
@@ -33,9 +33,9 @@ Verified by `test/layer_boundaries_test.dart`:
 ```dart
 AgentRunController({
   AgentClock? clock, // defaults to DateTime.now
-  AgentHeadlineFormatter? headlineFormatter,
+  AgentHeadlineFormatter? headlineFormatter, // localizes automatic headlines (AgentSurfaceStrings does not)
   Duration? reasoningCoalesceInterval, // null => synchronous; e.g. Duration(milliseconds: 16)
-  void Function(String runId)? onCancel, // fires on cancelRun and superseding startRun (after start)
+  void Function(String runId)? onCancel, // fires on cancelRun and superseding startRun only (not dispose/reset/complete/fail; abort requests before dispose/reset)
 })
 ```
 - **Properties:** `AgentRunState get state`, `Stream<AgentRunState> get stream` (broadcast), `bool get isDisposed`, `DateTime now()`.
@@ -44,7 +44,7 @@ AgentRunController({
   - `String startRun({String? runId, String? headline})` — clears previous steps, detaches bound stream, fires `onCancel(prevId)` after starting if superseding an active run.
   - `void setHeadline(String? headline, {String? runId})` — `null`/empty restores automatic headline derivation.
   - `void completeRun({String? headline, String? runId})` — flushes reasoning; finalizes active reasoning/tool steps as `done` and active custom steps via `markCancelled(now)`.
-  - `void failRun(Object error, {String? code, bool recoverable = true, String? runId})` — cancels active steps and appends an `ErrorStep`.
+  - `void failRun(Object error, {String? code, bool recoverable = true, String? runId})` — cancels active steps and appends an `ErrorStep` (presets show `error.toString()`, so pass user-safe errors).
   - `String resumeRun({String? headline, bool removeErrorSteps = true})` — resumes a `failed` or `cancelled` run in place with the same `runId`, clears `error`/`endedAt`, removes `ErrorStep`s when `removeErrorSteps` is `true`; returns `''` otherwise.
   - `void cancelRun({String? runId})` — detaches bound stream, marks active steps cancelled, fires `onCancel(runId)`.
   - `void reset()` — detaches bound stream, returns to `AgentRunStatus.idle`, clears steps.
@@ -58,7 +58,7 @@ AgentRunController({
   - `String startToolCall({String? id, required String name, String? label, Map<String, Object?>? args, String? runId})` — explicit `id` replaces an existing step with that `id` in place.
   - `void updateToolCall(String id, {double? progress, String? label, String? runId})`
   - `void finishToolCall(String id, {Object? result, String? runId})`
-  - `void failToolCall(String id, Object error, {String? runId})`
+  - `void failToolCall(String id, Object error, {String? runId})` — presets display `error.toString()`, so pass user-safe errors.
   - `Future<T> trackTool<T>({required String name, String? label, Map<String, Object?>? args, String? runId, required Future<T> Function(ToolProgressReporter progress) action})`
 - **Custom steps:** `void addStep(AgentStep step, {String? runId})`, `void updateStep(AgentStep step, {String? runId})`.
 - **Event streams:**
@@ -71,7 +71,7 @@ AgentRunController({
 - Getters/methods: `isRunning` (`running` or `waitingForUser`), `isIdle`, `activeStepCount`, `elapsedAt(DateTime now)`, `elapsed`, `stepById(String id)`.
 
 ### Enums & `AgentStep` Hierarchy (`@immutable`)
-- `enum AgentRunStatus { idle, running, waitingForUser, completed, failed, cancelled }`
+- `enum AgentRunStatus { idle, running, waitingForUser, completed, failed, cancelled }` — `AgentRunController` never sets `waitingForUser`; custom steps can use `StepStatus.waitingForUser`.
 - `enum StepStatus { queued, running, waitingForUser, done, failed, cancelled }`
 - `abstract class AgentStep`: `id`, `status`, `startedAt`, `endedAt`, `String get displayLabel`, `isActive`, `isTerminal`, `elapsedAt(DateTime)`, `elapsed`, `AgentStep markCancelled(DateTime endedAt)`.
 - `final class ReasoningStep extends AgentStep`: `summary`, `content`, `copyWith(...)`.
@@ -97,11 +97,11 @@ AgentRunController({
 - `AssistantPillController extends ChangeNotifier` — `bool get isExpanded`, `expand()`, `collapse()`, `toggle()`.
 - `AssistantPill({controller, pillController, alignment = Alignment.bottomCenter, margin = EdgeInsets.symmetric(horizontal: 16, vertical: 14), bottomOffset = 0.0, sheetMaxHeightFactor = 0.68, showCancelButton = true, showConnectors = false, animateEntries = true, hideWhenIdle = true, maxVisibleSteps = 20, visibleStepIncrement = 20, stepBuilder, toolSubtitleBuilder, pillBuilder, sheetBuilder, sheetFooterBuilder, onPillTap, onRetry, onDismiss, onCancelTap, onExpandedChanged, onReasoningExpandedChanged})`
 - `AssistantHost({required controller, required child, AgentSurfaceThemeData? theme, ...all AssistantPill params})` — wraps `child` + `AssistantPill` in `AgentRunScope` and optional `AgentSurfaceTheme`.
-- `AgentStepTimeline({controller, stepBuilder, toolSubtitleBuilder, emptyBuilder, onRetry, onReasoningExpandedChanged, expandActiveReasoning = false, showConnectors = false, animateEntries = true, spacing = 10.0, maxVisibleSteps, visibleStepIncrement = 20})`
+- `AgentStepTimeline({controller, stepBuilder, toolSubtitleBuilder, emptyBuilder, onRetry, onReasoningExpandedChanged, expandActiveReasoning = false, showConnectors = false, animateEntries = true, spacing = 10.0, maxVisibleSteps, visibleStepIncrement = 20, pinWindowStart = false})`
 - `ReasoningAccordion({ReasoningStep? step, String? stepId, controller, initiallyExpanded = false, autoCollapseOnDone = true, onExpandedChanged, headerBuilder, contentBuilder})`
 - `AgentSurfaceTheme({required AgentSurfaceThemeData data, required Widget child})` — `AgentSurfaceTheme.of(context)` falls back to `.light()` / `.dark()` via `MediaQuery.platformBrightnessOf`.
 - `AgentSurfaceThemeData` — `.light(...)`, `.dark(...)`, `copyWith(...)`, `textStyle({fontSize = 14, fontWeight = FontWeight.w400, color, height, letterSpacing, tabularNumbers = false})` (`inherit: false`), `pillDecoration`, `sheetDecoration`, `runIndicatorBuilder`, `stepStatusIconBuilder`, `strings`.
-- `AgentSurfaceStrings` — `.english()`, customizable labels, plural/label builders (`thinkingLabel`, `thoughtForLabel`, `stoppedThinkingLabel`, `stepCountLabel`, `showEarlierStepsLabel`), semantics labels, optional `durationFormatter`.
+- `AgentSurfaceStrings` — `.english()`, customizable preset labels, plural/label builders (`thinkingLabel`, `thoughtForLabel`, `stoppedThinkingLabel`, `stepCountLabel`, `showEarlierStepsLabel`), semantics labels, optional `durationFormatter`. Pair with `AgentRunController.headlineFormatter` to localize automatic headlines.
 - Custom-painted glyphs: `AgentPulseDot`, `AgentStepStatusIcon`, `AgentChevron`, `AgentCloseGlyph`.
 
 ## Eject CLI (`bin/eject.dart`)

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../headless.dart';
@@ -77,50 +78,47 @@ final class ReasoningAccordion extends StatelessWidget {
               if (headerBuilder != null)
                 headerBuilder!(context, step, ui)
               else
-                Semantics(
-                  button: hasContent,
+                _ReasoningHeaderAction(
+                  enabled: hasContent,
                   expanded: hasContent ? ui.isExpanded : null,
                   label: headerText,
+                  borderRadius: BorderRadius.circular(theme.cardRadius),
+                  focusColor: theme.accentColor,
                   onTap: hasContent ? ui.toggle : null,
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: hasContent ? ui.toggle : null,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            AgentStepStatusIcon(status: step.status, size: 15),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                headerText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  tabularNumbers: true,
-                                  color: isRunning
-                                      ? theme.textPrimaryColor
-                                      : theme.textSecondaryColor,
-                                ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          AgentStepStatusIcon(status: step.status, size: 15),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              headerText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                tabularNumbers: true,
+                                color: isRunning
+                                    ? theme.textPrimaryColor
+                                    : theme.textSecondaryColor,
                               ),
                             ),
-                            if (hasContent) ...<Widget>[
-                              const SizedBox(width: 6),
-                              AgentChevron(
-                                color: theme.textMutedColor,
-                                turns: ui.isExpanded ? 0.5 : 0.0,
-                              ),
-                            ],
+                          ),
+                          if (hasContent) ...<Widget>[
+                            const SizedBox(width: 6),
+                            AgentChevron(
+                              color: theme.textMutedColor,
+                              turns: ui.isExpanded ? 0.5 : 0.0,
+                            ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -189,5 +187,90 @@ final class ReasoningAccordion extends StatelessWidget {
             ? summary
             : strings.waiting;
     }
+  }
+}
+
+final class _ReasoningHeaderAction extends StatefulWidget {
+  const _ReasoningHeaderAction({
+    required this.enabled,
+    required this.label,
+    required this.borderRadius,
+    required this.focusColor,
+    required this.child,
+    this.expanded,
+    this.onTap,
+  });
+
+  final bool enabled;
+  final bool? expanded;
+  final String label;
+  final BorderRadius borderRadius;
+  final Color focusColor;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<_ReasoningHeaderAction> createState() => _ReasoningHeaderActionState();
+}
+
+final class _ReasoningHeaderActionState extends State<_ReasoningHeaderAction> {
+  static const Map<ShortcutActivator, Intent> _shortcuts =
+      <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
+  bool _focused = false;
+
+  void _invoke() {
+    if (widget.enabled) widget.onTap?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.enabled && widget.onTap != null;
+    return Semantics(
+      button: active,
+      expanded: widget.expanded,
+      label: widget.label,
+      onTap: active ? _invoke : null,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        enabled: active,
+        mouseCursor: active ? SystemMouseCursors.click : MouseCursor.defer,
+        shortcuts: _shortcuts,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _invoke();
+              return null;
+            },
+          ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              _invoke();
+              return null;
+            },
+          ),
+        },
+        onShowFocusHighlight: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: active ? _invoke : null,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: _focused && active
+                ? BoxDecoration(
+                    borderRadius: widget.borderRadius,
+                    border: Border.all(color: widget.focusColor, width: 2),
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
   }
 }

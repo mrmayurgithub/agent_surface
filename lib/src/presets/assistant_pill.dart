@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../headless.dart';
@@ -890,15 +892,12 @@ final class _DefaultPillChrome extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Flexible(
-                child: Semantics(
-                  button: true,
-                  excludeSemantics: true,
+                child: _PillFocusableAction(
                   label: headline,
+                  borderRadius: BorderRadius.circular(theme.pillRadius),
+                  focusColor: theme.accentColor,
                   onTap: onTap,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                    child: Padding(
+                  child: Padding(
                       padding: EdgeInsetsDirectional.fromSTEB(
                         14,
                         11,
@@ -1015,29 +1014,24 @@ final class _DefaultPillChrome extends StatelessWidget {
                         ],
                       ),
                     ),
-                  ),
                 ),
               ),
               if (onDismiss != null)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 4),
-                  child: Semantics(
-                    button: true,
-                    excludeSemantics: true,
+                  child: _PillFocusableAction(
                     label: theme.strings.dismissStatusSemanticsLabel,
-                    onTap: onDismiss,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onDismiss,
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: Center(
-                          child: AgentCloseGlyph(
-                            color: theme.pillForegroundColor
-                                .withValues(alpha: 0.72),
-                            size: 14,
-                          ),
+                    borderRadius: BorderRadius.circular(999),
+                    focusColor: theme.accentColor,
+                    onTap: onDismiss!,
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: AgentCloseGlyph(
+                          color: theme.pillForegroundColor
+                              .withValues(alpha: 0.72),
+                          size: 14,
                         ),
                       ),
                     ),
@@ -1098,62 +1092,73 @@ final class _DefaultExpandedSheet extends StatefulWidget {
 }
 
 final class _DefaultExpandedSheetState extends State<_DefaultExpandedSheet> {
+  static const double _followThreshold = 48.0;
+
   final ScrollController _scrollController = ScrollController();
-  int _lastStepCount = 0;
+  bool _followingLatest = true;
+  bool _scrollScheduled = false;
 
   @override
   void initState() {
     super.initState();
-    _lastStepCount = widget.controller.state.steps.length;
-    widget.controller.addStructureListener(_handleStructureChanged);
-  }
-
-  @override
-  void didUpdateWidget(covariant _DefaultExpandedSheet oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeStructureListener(_handleStructureChanged);
-      _lastStepCount = widget.controller.state.steps.length;
-      widget.controller.addStructureListener(_handleStructureChanged);
-    }
+    _scheduleScrollToBottom();
   }
 
   @override
   void dispose() {
-    widget.controller.removeStructureListener(_handleStructureChanged);
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _handleStructureChanged() {
-    final newCount = widget.controller.state.steps.length;
-    final appended = newCount > _lastStepCount;
-    _lastStepCount = newCount;
-    if (!appended || !mounted) return;
+  void _setFollowingLatest(bool value) {
+    if (_followingLatest == value) return;
+    setState(() => _followingLatest = value);
+  }
 
-    // Only auto-scroll if the user is already near the bottom of the list.
-    final shouldFollow = !_scrollController.hasClients ||
-        (_scrollController.position.maxScrollExtent -
-                _scrollController.position.pixels) <=
-            48.0;
-    if (!shouldFollow) return;
-
+  void _scheduleScrollToBottom() {
+    if (_scrollScheduled || !_followingLatest) return;
+    _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
       if (!mounted || !_scrollController.hasClients) return;
-      final target = _scrollController.position.maxScrollExtent;
-      if (target <= _scrollController.position.pixels) return;
-      final reduceMotion =
-          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-      if (reduceMotion) {
-        _scrollController.jumpTo(target);
-      } else {
-        _scrollController.animateTo(
-          target,
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-        );
-      }
+      if (!_followingLatest) return;
+      final position = _scrollController.position;
+      final target = position.maxScrollExtent;
+      if (target <= position.pixels) return;
+      _scrollController.jumpTo(target);
     });
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    final metrics = notification.metrics;
+    final atBottom =
+        (metrics.maxScrollExtent - metrics.pixels) <= _followThreshold;
+
+    // Only react to user-initiated scrolling so programmatic auto-scroll
+    // animations never accidentally disable bottom-following.
+    if (notification is UserScrollNotification) {
+      if (notification.direction == ScrollDirection.forward && !atBottom) {
+        _setFollowingLatest(false);
+      } else if (notification.direction == ScrollDirection.reverse && atBottom) {
+        _setFollowingLatest(true);
+      } else if (notification.direction == ScrollDirection.idle) {
+        _setFollowingLatest(atBottom);
+      }
+    } else if (notification is ScrollUpdateNotification &&
+        notification.dragDetails != null) {
+      _setFollowingLatest(atBottom);
+    }
+    return false;
+  }
+
+  bool _handleScrollMetricsNotification(
+    ScrollMetricsNotification notification,
+  ) {
+    if (_followingLatest &&
+        notification.metrics.maxScrollExtent > notification.metrics.pixels) {
+      _scheduleScrollToBottom();
+    }
+    return false;
   }
 
   @override
@@ -1284,55 +1289,47 @@ final class _DefaultExpandedSheetState extends State<_DefaultExpandedSheet> {
                         ),
                       ),
                       if (isRunning && showCancelButton)
-                        Semantics(
-                          button: true,
-                          excludeSemantics: true,
+                        _PillFocusableAction(
                           label: theme.strings.stopRunSemanticsLabel,
+                          borderRadius: BorderRadius.circular(999),
+                          focusColor: theme.errorColor,
                           onTap: cancelHandler,
-                          child: GestureDetector(
-                            onTap: cancelHandler,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 40),
-                              child: Container(
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color:
-                                      theme.errorColor.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  theme.strings.stop,
-                                  style: theme.textStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.errorColor,
-                                  ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 40),
+                            child: Container(
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.errorColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                theme.strings.stop,
+                                style: theme.textStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.errorColor,
                                 ),
                               ),
                             ),
                           ),
                         ),
                       const SizedBox(width: 4),
-                      Semantics(
-                        button: true,
-                        excludeSemantics: true,
+                      _PillFocusableAction(
                         label: theme.strings.collapseSheetSemanticsLabel,
+                        borderRadius: BorderRadius.circular(999),
+                        focusColor: theme.accentColor,
                         onTap: onCollapse,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onCollapse,
-                          child: SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Center(
-                              child: AgentChevron(
-                                color: theme.textSecondaryColor,
-                                size: 16,
-                              ),
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Center(
+                            child: AgentChevron(
+                              color: theme.textSecondaryColor,
+                              size: 16,
                             ),
                           ),
                         ),
@@ -1354,24 +1351,31 @@ final class _DefaultExpandedSheetState extends State<_DefaultExpandedSheet> {
                   : const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  14,
-                  16,
-                  footer != null ? 14 : (20 + bottomSafeInset),
-                ),
-                child: AgentStepTimeline(
-                  controller: controller,
-                  stepBuilder: stepBuilder,
-                  toolSubtitleBuilder: toolSubtitleBuilder,
-                  onRetry: onRetry,
-                  showConnectors: showConnectors,
-                  animateEntries: animateEntries,
-                  maxVisibleSteps: widget.maxVisibleSteps,
-                  visibleStepIncrement: widget.visibleStepIncrement,
-                  onReasoningExpandedChanged: onReasoningExpandedChanged,
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: _handleScrollMetricsNotification,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _handleScrollNotification,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      14,
+                      16,
+                      footer != null ? 14 : (20 + bottomSafeInset),
+                    ),
+                    child: AgentStepTimeline(
+                      controller: controller,
+                      stepBuilder: stepBuilder,
+                      toolSubtitleBuilder: toolSubtitleBuilder,
+                      onRetry: onRetry,
+                      showConnectors: showConnectors,
+                      animateEntries: animateEntries,
+                      maxVisibleSteps: widget.maxVisibleSteps,
+                      visibleStepIncrement: widget.visibleStepIncrement,
+                      pinWindowStart: !_followingLatest,
+                      onReasoningExpandedChanged: onReasoningExpandedChanged,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1403,6 +1407,80 @@ final class _DefaultExpandedSheetState extends State<_DefaultExpandedSheet> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+final class _PillFocusableAction extends StatefulWidget {
+  const _PillFocusableAction({
+    required this.label,
+    required this.borderRadius,
+    required this.focusColor,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final BorderRadius borderRadius;
+  final Color focusColor;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_PillFocusableAction> createState() => _PillFocusableActionState();
+}
+
+final class _PillFocusableActionState extends State<_PillFocusableAction> {
+  static const Map<ShortcutActivator, Intent> _shortcuts =
+      <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: widget.label,
+      onTap: widget.onTap,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        shortcuts: _shortcuts,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        onShowFocusHighlight: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: _focused
+                ? BoxDecoration(
+                    borderRadius: widget.borderRadius,
+                    border: Border.all(color: widget.focusColor, width: 2),
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }
