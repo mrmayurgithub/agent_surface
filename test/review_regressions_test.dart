@@ -594,5 +594,67 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'Expanded sheet Retry with resumeRun keeps completed steps and clears error without crash',
+      (tester) async {
+        final controller = AgentRunController();
+        final pillController = AssistantPillController();
+        addTearDown(() async {
+          pillController.dispose();
+          await controller.dispose();
+        });
+
+        final runId = controller.startRun(headline: 'Checking fares…');
+        final t1 = controller.startToolCall(
+          name: 'indigo',
+          label: 'IndiGo · 4 morning flights found',
+          runId: runId,
+        );
+        controller.finishToolCall(t1, runId: runId);
+        controller.failRun('Air India timed out', runId: runId);
+
+        await tester.pumpWidget(
+          _bareHost(
+            AssistantHost(
+              controller: controller,
+              pillController: pillController,
+              onRetry: () {
+                final resumed = controller.resumeRun(
+                  headline: 'Retrying Air India…',
+                );
+                controller.startToolCall(
+                  name: 'air_india',
+                  label: 'Retrying Air India…',
+                  runId: resumed,
+                );
+              },
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+
+        pillController.expand();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.text('IndiGo · 4 morning flights found'), findsOneWidget);
+        expect(find.text('Air India timed out'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(tester.takeException(), isNull);
+        expect(pillController.isExpanded, isTrue);
+        expect(find.text('Air India timed out'), findsNothing);
+        expect(find.text('IndiGo · 4 morning flights found'), findsOneWidget);
+        expect(find.text('Retrying Air India…'), findsWidgets);
+
+        controller.cancelRun();
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

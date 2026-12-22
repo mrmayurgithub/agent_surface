@@ -92,7 +92,9 @@ controller.bindEvents(agentEvents, failOnUnexpectedClose: true);
 Put `AssistantHost` inside the relevant screen or app shell. An
 `AssistantPillController` lets product actions open or collapse the sheet.
 `sheetFooterBuilder` receives the current state and collapse callback; `onRetry`
-belongs to recoverable error handling.
+belongs to recoverable error handling (use `controller.resumeRun(...)` to keep
+completed steps and remove prior `ErrorStep` cards, or `controller.startRun(...)`
+to start a fresh run).
 
 ```dart
 Widget buildHost({

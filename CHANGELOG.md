@@ -1,7 +1,7 @@
 ## 0.1.0
 
 - Initial release of `agent_surface` 0.1.0.
-- Pure-Dart run controller with immutable steps, streaming reasoning deltas, optional coalescing, tool progress, cooperative cancellation, run ID guards, and event stream binding.
+- Pure-Dart run controller with immutable steps, streaming reasoning deltas, optional coalescing, tool progress, cooperative cancellation, in-place `resumeRun` recovery, run ID guards, and event stream binding.
 - Headless Flutter builders for status, timelines, reasoning, tool calls, and custom steps, built on `package:flutter/widgets.dart`.
 - Preset widgets: a floating assistant pill that expands into an activity sheet, a reasoning accordion, and a step timeline.
 - Theme tokens and localizable strings for labels, durations, and semantics.

@@ -146,8 +146,9 @@ final class AgentRunController {
     _listeners.remove(listener);
   }
 
-  /// Notified when a run starts or resets, when a step is added, or when a
-  /// step is replaced with a different runtime type.
+  /// Notified when a run starts or resets, when a step is added, when error
+  /// steps are removed by [resumeRun], or when a step is replaced with a
+  /// different runtime type.
   void addStructureListener(AgentListener listener) {
     _assertNotDisposed();
     _structureListeners.add(listener);
@@ -335,6 +336,50 @@ final class AgentRunController {
       statusChanged: true,
       updatedSteps: <AgentStep>[...updatedSteps, errorStep],
     );
+  }
+
+  /// Resumes a [AgentRunStatus.failed] or [AgentRunStatus.cancelled] run in
+  /// place, preserving existing steps, and returns its `runId`.
+  ///
+  /// Returns an empty string if the controller is disposed or the current run
+  /// is not failed or cancelled. When [removeErrorSteps] is `true` (default),
+  /// prior [ErrorStep] entries are removed from the timeline.
+  String resumeRun({
+    String? headline,
+    bool removeErrorSteps = true,
+  }) {
+    if (_disposed) return '';
+    if (_state.status != AgentRunStatus.failed &&
+        _state.status != AgentRunStatus.cancelled) {
+      return '';
+    }
+    final activeRunId = _state.runId;
+    if (activeRunId == null) return '';
+
+    _detachBoundStream();
+    var removedAny = false;
+    if (removeErrorSteps) {
+      final before = _steps.length;
+      _steps.removeWhere((s) => s is ErrorStep);
+      removedAny = _steps.length != before;
+      if (removedAny) {
+        _stepIndexById.clear();
+        for (var i = 0; i < _steps.length; i++) {
+          _stepIndexById[_steps[i].id] = i;
+        }
+      }
+    }
+
+    _commit(
+      status: AgentRunStatus.running,
+      explicitHeadline: headline,
+      clearExplicitHeadline: headline == null,
+      clearEndedAt: true,
+      clearError: true,
+      structureChanged: removedAny,
+      statusChanged: true,
+    );
+    return activeRunId;
   }
 
   /// Cancels the active run, detaches any bound event stream, and marks all

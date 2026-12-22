@@ -226,5 +226,40 @@ void main() {
       controller.completeRun();
       expect(called, 1);
     });
+
+    test('resumeRun preserves completed steps, removes ErrorStep, and keeps runId', () async {
+      final controller = AgentRunController();
+      addTearDown(controller.dispose);
+
+      // Returns empty string when idle.
+      expect(controller.resumeRun(), isEmpty);
+
+      final runId = controller.startRun(runId: 'trace-retry');
+      final t1 = controller.startToolCall(name: 'indigo', label: 'IndiGo');
+      controller.finishToolCall(t1, result: '₹5,420');
+      final t2 = controller.startToolCall(name: 'air_india', label: 'Air India');
+      controller.failToolCall(t2, 'timeout');
+      controller.failRun('Air India GDS timed out', runId: runId);
+
+      expect(controller.state.status, AgentRunStatus.failed);
+      expect(controller.state.steps.whereType<ErrorStep>().length, 1);
+
+      final resumedId = controller.resumeRun(headline: 'Retrying Air India…');
+      expect(resumedId, runId);
+      expect(controller.state.status, AgentRunStatus.running);
+      expect(controller.state.error, isNull);
+      expect(controller.state.endedAt, isNull);
+      expect(controller.state.activeHeadline, 'Retrying Air India…');
+      expect(controller.state.steps.whereType<ErrorStep>(), isEmpty);
+      expect(controller.state.steps.length, 2);
+      expect(controller.state.steps.first.status, StepStatus.done);
+
+      // Returns empty string while already running.
+      expect(controller.resumeRun(), isEmpty);
+
+      controller.completeRun(runId: resumedId);
+      // Returns empty string when completed.
+      expect(controller.resumeRun(), isEmpty);
+    });
   });
 }

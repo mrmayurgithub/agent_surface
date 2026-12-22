@@ -1243,23 +1243,30 @@ final class _DefaultExpandedSheet extends StatelessWidget {
 
           Container(height: 1, color: theme.borderColor),
 
-          // Scrollable step timeline.
+          // Scrollable step timeline with animated height transitions.
           Flexible(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                14,
-                16,
-                footer != null ? 14 : (20 + bottomSafeInset),
-              ),
-              child: AgentStepTimeline(
-                controller: controller,
-                stepBuilder: stepBuilder,
-                toolSubtitleBuilder: toolSubtitleBuilder,
-                onRetry: onRetry,
-                showConnectors: showConnectors,
-                animateEntries: animateEntries,
-                onReasoningExpandedChanged: onReasoningExpandedChanged,
+            child: AnimatedSize(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  footer != null ? 14 : (20 + bottomSafeInset),
+                ),
+                child: AgentStepTimeline(
+                  controller: controller,
+                  stepBuilder: stepBuilder,
+                  toolSubtitleBuilder: toolSubtitleBuilder,
+                  onRetry: onRetry,
+                  showConnectors: showConnectors,
+                  animateEntries: animateEntries,
+                  onReasoningExpandedChanged: onReasoningExpandedChanged,
+                ),
               ),
             ),
           ),

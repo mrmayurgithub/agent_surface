@@ -81,24 +81,29 @@ final class AgentStepTimeline extends StatelessWidget {
             controller: controller,
             builder: (context, liveState, _) {
               if (!liveState.isRunning) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: <Widget>[
-                    theme.runIndicatorBuilder
-                            ?.call(context, liveState.status, 13) ??
-                        AgentPulseDot(color: theme.accentColor, size: 7),
-                    const SizedBox(width: 10),
-                    Text(
-                      liveState.activeHeadline.isEmpty
-                          ? theme.strings.starting
-                          : liveState.activeHeadline,
-                      style: theme.textStyle(
-                        fontSize: 13,
-                        color: theme.textSecondaryColor,
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 72),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: <Widget>[
+                      theme.runIndicatorBuilder
+                              ?.call(context, liveState.status, 13) ??
+                          AgentPulseDot(color: theme.accentColor, size: 7),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          liveState.activeHeadline.isEmpty
+                              ? theme.strings.starting
+                              : liveState.activeHeadline,
+                          style: theme.textStyle(
+                            fontSize: 13,
+                            color: theme.textSecondaryColor,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },

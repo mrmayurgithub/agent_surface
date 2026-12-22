@@ -117,6 +117,45 @@ final class FlightAgentSimulator {
       return;
     }
 
+    await _finishFlightComparison(runId);
+  }
+
+  /// Retries only the failed Air India check in place when recovering from a
+  /// failed flight search, keeping completed steps intact.
+  Future<void> retryFlightSearch() async {
+    final canResume = controller.state.status == AgentRunStatus.failed &&
+        controller.state.steps.any(
+          (s) =>
+              s is ToolCallStep &&
+              s.name == 'search_indigo' &&
+              s.status == StepStatus.done,
+        );
+    if (!canResume) {
+      await runFlightSearch();
+      return;
+    }
+
+    final runId = controller.resumeRun(
+      headline: 'Retrying Air India availability…',
+    );
+    if (runId.isEmpty) {
+      await runFlightSearch();
+      return;
+    }
+
+    await _trackAirline(
+      runId: runId,
+      name: 'search_air_india',
+      startLabel: 'Retrying Air India availability…',
+      doneLabel: 'Air India · 2 non-stop flights found',
+      stepMs: 260,
+    );
+    if (!_isActive(runId)) return;
+
+    await _finishFlightComparison(runId);
+  }
+
+  Future<void> _finishFlightComparison(String runId) async {
     controller.setHeadline('Comparing 9 flights…', runId: runId);
     final r2 = controller.startReasoning(
       summary: 'Ranking best value',
@@ -132,7 +171,7 @@ final class FlightAgentSimulator {
     }
     controller.finishReasoning(id: r2, runId: runId);
 
-    // Add a custom domain step!
+    // Add a custom domain step.
     final now = DateTime.now();
     controller.addStep(
       FlightMatchStep(
