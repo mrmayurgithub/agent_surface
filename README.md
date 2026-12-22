@@ -1,6 +1,6 @@
 # agent_surface
 
-A backend- and SDK-agnostic, 3-layer Flutter UI and state engine for streaming AI agent runs: chain-of-thought reasoning, parallel tool calls, custom domain steps, progress, and error recovery.
+Flutter widgets and a pure-Dart controller for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery. Works with any model, SDK, or backend.
 
 <p align="center">
   <img src="doc/assets/agent_surface_showcase.gif" alt="agent_surface Basket grocery demo" width="300" />

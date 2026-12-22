@@ -1,6 +1,6 @@
 # agent_surface
 
-> Backend- and SDK-agnostic, 3-layer Flutter UI and state engine (v0.1.0) for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery.
+> Flutter widgets and a pure-Dart controller (v0.1.0) for streaming AI agent runs: reasoning, parallel tool calls, custom steps, progress, and error recovery. Works with any model, SDK, or backend.
 
 Flutter >= 3.27.0 · Dart >= 3.6.0 · only third-party Dart dependency: `meta`.
 
