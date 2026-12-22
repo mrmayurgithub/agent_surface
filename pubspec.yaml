@@ -1,0 +1,39 @@
+name: agent_ui
+description: >-
+  Layered Flutter agent activity and AI assistant UI kit. Pure-Dart
+  AgentRunController, unstyled headless builders, and ejectable drop-in presets
+  including AssistantPill and ReasoningAccordion.
+version: 0.1.0
+homepage: https://github.com/mrmayurgithub/agent_ui
+repository: https://github.com/mrmayurgithub/agent_ui
+issue_tracker: https://github.com/mrmayurgithub/agent_ui/issues
+topics:
+  - ai
+  - agent
+  - assistant
+  - ui
+  - flutter
+
+screenshots:
+  - description: 'Floating AssistantPill hovering over an existing app screen.'
+    path: doc/assets/assistant_pill.png
+  - description: 'Partial ejection: branded airline cards inside the default activity sheet.'
+    path: doc/assets/partial_ejection.png
+  - description: 'Layer 1 custom headless UI built on the same live AgentRunController.'
+    path: doc/assets/headless_studio.png
+  - description: 'Granular rebuild telemetry during a 600-token reasoning stream.'
+    path: doc/assets/stress_lab.png
+
+environment:
+  sdk: ^3.6.0
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.15.0
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter

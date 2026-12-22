@@ -1,0 +1,13 @@
+.dart_tool/
+.packages
+build/
+pubspec.lock
+example/.dart_tool/
+example/build/
+example/pubspec.lock
+example/android/.gradle/
+example/android/local.properties
+.idea/
+.vscode/
+*.iml
+.DS_Store
